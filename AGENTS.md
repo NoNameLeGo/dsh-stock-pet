@@ -3,7 +3,7 @@
 ## 这是什么
 
 DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模拟炒股并实时结算盈亏。
-当前处于**设计阶段**，只有文档，没有代码。
+当前处于 **M0 骨架期**：`lib/` 里只有一条 ping 路由和侧栏空壳，行情 / 撮合 / 账本 / AI 尚未开写。
 
 > ⚠️ **纯娱乐插件，没有任何真实交易功能**：不接券商 / 交易所 / 支付渠道，不能下真实委托，
 > 不碰真实资金。所有买卖与盈亏只是插件内 JSON 账本里的虚拟数字。
@@ -58,11 +58,13 @@ DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模�
 
 ## 目录规划（M0 起）
 
-    src/host/      feed / matching / ledger / portfolio / decision / pet-bridge / routes / store
-    src/client/    侧栏面板、ticker 条、设置页
-    src/shared/    symbol 归一化、类型、费用模型
-    docs/          设计文档（现状）
-    test/
+    lib/index.js   宿主半侧入口（cordis 插件：name / inject / apply；零构建，直接是产物）
+    lib/client.js  浏览器半侧（window.__ModuleLoader__.load 包一层）
+    docs/          设计文档
+    test/          仓库内冒烟测试（不需要 DSH 就能跑）
+
+零构建：不再另设 src/ 目录；M1 起的 feed / matching / ledger 等模块按 ESM 直接放进 lib/ 子目录，
+由 lib/index.js 汇总。
 
 ## 当前进度
 
@@ -70,7 +72,8 @@ DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模�
 - [x] 同类方案 + 行情 API 调研（docs/02）
 - [x] dsh-pet 与 DSH 插件契约取证（docs/03）
 - [x] 实现方案与决策记录（docs/01 / docs/04）
-- [ ] M0 插件骨架
+- [x] M0 插件骨架（manifest + patch + host ping 路由 + client 空壳，仓库内冒烟测试通过；
+      装进 profile 的验收待用户点选，见 docs/05「未决项」）
 - [ ] M1 行情
 - [ ] M2 撮合 + 账本 + 盈亏
 - [ ] M3 AI 决策

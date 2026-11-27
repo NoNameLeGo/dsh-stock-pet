@@ -2,8 +2,7 @@
 node_modules/
 .pnpm-store/
 
-# 构建产物
-lib/
+# 构建产物（零构建：lib/ 即源码，必须入库 —— 这里不再忽略 lib/）
 dist/
 *.tsbuildinfo
 

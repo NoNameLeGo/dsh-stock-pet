@@ -47,4 +47,21 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 
 ## Quick start
 
-待 M0 落地后补（预计 pnpm install && pnpm build，再 dsh plugin add 装进 desktop profile）。
+零构建：`lib/` 即产物，没有 `pnpm install` / `pnpm build` 步骤。
+
+### 本地自测（不需要 DSH）
+
+    node test/host-smoke.mjs     # 假 ctx 跑 apply，断言 /dsh-stock-pet/ping 的 200 / 404 / 拒写
+    node test/client-smoke.mjs   # 假 window.__ModuleLoader__ 截获 bundle，断言槽位注册
+    node --test                  # 或者 npm test（两条一起跑）
+
+### 装进 profile（M0 验证，待确认）
+
+装法是「profile 的 package.json 加 link 依赖 + dsh.profile.bundles 加包名，再 pnpm install，
+重启 DSH」。具体命令等确认装哪个 profile 后再补，回滚 = 删掉那两行 + 重新 pnpm install。
+
+M0 的验收信号：
+
+1. `curl http://127.0.0.1:<端口>/dsh-stock-pet/ping` 返回 `{"ok":true,"stage":"M0-skeleton",...}`
+2. 右侧栏出现「大肥鱼炒股」tab；设置 → 插件里出现「模拟炒股」卡片
+3. 两处都显示「宿主半侧在线 · v0.0.1 · pid …」
