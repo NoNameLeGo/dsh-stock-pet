@@ -98,7 +98,7 @@ dsh-pet 用的是官方浮层槽 shell.overlay（lib/client.js:18611-18617），
    否则一追加资金，面板就显示「暴涨」，这是最容易做错的一处。
 3. 面板显示四段：本金 / 追加净额 / 现值 / 盈亏(金额+%)
 
-默认初始资金：**人民币 1,000,000**（理由见 docs/04 ADR-005）。设置里可改。
+默认初始资金：**人民币 200,000**（对齐同花顺模拟盘默认 20 万，理由见 docs/04 ADR-005）。设置里可改。
 
 ## 8. 撮合规则表
 
@@ -184,7 +184,7 @@ LLM 只产出 intent，撮合记账一行都不碰。
     watchlist: [{ symbol, alias }]
     hotFallback: [us:NVDA, us:TSLA, us:AAPL, sh:600519, hk:00700]
     market: { us: true, cn: true, hk: true }
-    initialCash: 1000000
+    initialCash: 200000
     baseCurrency: CNY
     currencyMode: single | per-market | notional | usd
     fillMode: simple | semi | real
