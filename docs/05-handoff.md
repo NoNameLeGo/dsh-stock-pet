@@ -10,7 +10,7 @@
   但**还没装进任何 profile**，M1 起的行情/撮合/账本/AI 仍为零行。
 - ⚠️ 定位：**纯娱乐插件，没有任何真实交易功能**（docs/01 §0、ADR-008）。不接券商 / 支付，
   不发起真实委托，买卖只是虚拟账本里的数字；UI 常驻「模拟盘 · 不构成投资建议」。
-- 已完成：需求拷问（3 轮）-> 同类方案与行情 API 调研 -> dsh-pet 接口与 DSH 插件契约取证 -> 方案与 8 条 ADR -> 落盘。
+- 已完成：需求拷问（3 轮）-> 同类方案与行情 API 调研 -> dsh-pet 接口与 DSH 插件契约取证 -> 方案与 9 条 ADR -> 落盘。
 - 下一步：M0 插件骨架。
 
 ## 下一步具体做什么（M0）
@@ -30,7 +30,7 @@
 |---|---|
 | docs/01-implementation-plan.md | 主方案：架构、模块、撮合规则、AI 层、里程碑 |
 | docs/03-dsh-pet-contracts.md | dsh-pet 能调什么、DSH 槽位/服务名、**带文件行号**；避免重复调研 |
-| docs/04-decisions.md | 8 条 ADR，尤其 ADR-001（不改 dsh-pet）、ADR-003（LLM 只出 intent）、ADR-008（零真实交易） |
+| docs/04-decisions.md | 9 条 ADR，尤其 ADR-001（不改 dsh-pet）、ADR-003（LLM 只出 intent）、ADR-008（零真实交易） |
 
 ## 未决项
 
@@ -40,6 +40,9 @@
       所以 scratch profile 自动装法暂不可行，需要用户点选装法（装 desktop / 手动指导 / 再等等）
 - [ ] 20 万本金 + 单只仓位 30% 的交互：A 股高价股（茅台一手 ≈15 万）会被拒单。
       可选调整：本金加到 100 万 / 把 maxPositionPct 调到 80% / 接受拒单
+- [x] ~~没有 dsh-pet 时宠物怎么办~~ → 定案 **ADR-009**：兜底只画在我们自己的右侧栏面板，
+      形象先 emoji 🐟（M4 换内联 SVG）；探测走 `petApi7340` 服务 + `/dsh-pet-7340/state` 兜底，
+      结果经 `/dsh-stock-pet/capabilities` 下发 `renderMode: pet|inline`；**不抢 shell.overlay**
 - [ ] 是否让宠物真的发声（petVoice，默认 false，走 dsh-pet 的 edge-tts）
 
 ## 禁忌（违反就白干）

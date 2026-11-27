@@ -43,6 +43,8 @@ dsh-pet 已经把驱动口子开好了（详见 docs/03）：
 结论：**不改源码**。dsh-pet 从 0.4.9 升级不用跟着改。
 代价：/dsh-pet-7340 路由串与 petApi7340 键名属于「偶然实现」而非稳定契约，因此必须
 做**能力探测 + 降级**：探测不到就退化成面板内自绘一条鱼 + 纯文字气泡。
+具体形态见 **ADR-009**：兜底只画在我们自己的右侧栏面板里（不抢 shell.overlay），形象先用 emoji 🐟，
+M4 再换内联 SVG + CSS 动作；探测结果经 `/dsh-stock-pet/capabilities` 的 `renderMode` 下发。
 
 ## 3. 挂在 DSH 的哪儿
 
@@ -190,6 +192,19 @@ LLM 只产出 intent，撮合记账一行都不碰。
 
 动画名必须在白名单内（lib/index.js:6114），需做映射表 + 启动探测，未知名降级默认动画。
 
+### 10.1 兜底渲染（没有 dsh-pet 时，ADR-009）
+
+上面那张表是**唯一的事件输入**，喂给两个渲染后端：
+
+| 后端 | 触发条件 | 表现 |
+|---|---|---|
+| `pet` | `/capabilities` 返回 `renderMode: "pet"` | 走 dsh-pet 的 /broadcast + /anim，在它的浮层上表演，我们一处都不画 |
+| `inline` | `renderMode: "inline"` | 在我们自己的右侧栏面板里画 🐟 + 一句气泡（M0 用 emoji，M4 换内联 SVG + CSS 动作） |
+
+- 气泡文案与情绪映射是纯函数（`pickBubble(event)` / `pickMood(event)`），两个后端共用；
+  未知事件一律退回 `idle`，永不 undefined。
+- 探测失败 ≠ 报错：拿不到 `capabilities` 时按 `inline` 处理，最多是「宠物没表演」，不能是白屏。
+
 ## 11. UI 与配置项
 
 面板密度五档（默认 A）：
@@ -224,6 +239,7 @@ LLM 只产出 intent，撮合记账一行都不碰。
     colorScheme: cn | us
     pollIntervalSec: 5
     showDisclaimer: true   # UI 免责声明显隐，默认开；关掉不影响包/文档里的定位说明
+    petFallback: auto      # auto = 探测不到 dsh-pet 才自绘兜底；off = 永不兜底（ADR-009）
 
 **免责声明边界**：UI 那句「模拟盘 · 不构成投资建议」由 `showDisclaimer` 控制（默认 true，用户可关）；
 包 description / README / 文档里的「纯娱乐 · 无真实交易功能」定位**不提供开关**（§0）。

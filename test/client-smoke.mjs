@@ -87,4 +87,18 @@ for (const reg of registrations) {
 	assert.equal(threw, false, "槽位缺失时 apply 不允许抛异常")
 }
 
-console.log("client-smoke OK：bundle 截获 / require 契约 / 2 槽位注册 / 槽位缺失安静降级")
+// ---------- ADR-009：气泡与情绪映射（纯函数，兜底渲染共用） ----------
+assert.equal(typeof mod.pickBubble, "function", "客户端应导出 pickBubble 供测试与兜底渲染共用")
+assert.equal(typeof mod.pickMood, "function", "客户端应导出 pickMood")
+assert.equal(mod.pickBubble("filled"), mod.BUBBLES.filled, "已知事件应取对应文案")
+assert.equal(mod.pickBubble("no-such-event"), mod.BUBBLES.idle, "未知事件必须退回 idle，不能返回 undefined")
+assert.ok(typeof mod.pickBubble("missing") === "string" && mod.pickBubble("missing").length > 0, "无宠物时应有一句顶班文案")
+for (const key of Object.keys(mod.BUBBLES)) {
+  assert.equal(typeof mod.BUBBLES[key], "string", "气泡文案 " + key + " 必须是字符串")
+  assert.equal(typeof mod.pickMood(key), "string", "情绪 " + key + " 必须有映射")
+}
+assert.equal(mod.pickMood("loss"), "sad", "亏损应映射 sad")
+assert.equal(mod.pickMood("high"), "celebrate", "新高应映射 celebrate")
+assert.equal(mod.pickMood("no-such-event"), "idle", "未知事件情绪退回 idle")
+
+console.log("client-smoke OK：bundle 截获 / require 契约 / 2 槽位注册 / 槽位缺失安静降级 / 气泡与情绪映射")
