@@ -7,12 +7,15 @@
 - 项目：DSH 娱乐向插件。侧栏三市场（美股/A股/港股）实时行情 + 让 dsh-pet 的宠物（petId: whale-girl，口头叫「大肥鱼」）
   按预设策略或自然语言 AI 决策做**模拟买卖**，实时结算盈亏。
 - 阶段：**设计完成，代码零行**。仓库里只有文档。
-- 已完成：需求拷问（3 轮）-> 同类方案与行情 API 调研 -> dsh-pet 接口与 DSH 插件契约取证 -> 方案与 7 条 ADR -> 落盘。
+- ⚠️ 定位：**纯娱乐插件，没有任何真实交易功能**（docs/01 §0、ADR-008）。不接券商 / 支付，
+  不发起真实委托，买卖只是虚拟账本里的数字；UI 常驻「模拟盘 · 不构成投资建议」。
+- 已完成：需求拷问（3 轮）-> 同类方案与行情 API 调研 -> dsh-pet 接口与 DSH 插件契约取证 -> 方案与 8 条 ADR -> 落盘。
 - 下一步：M0 插件骨架。
 
 ## 下一步具体做什么（M0）
 
-1. 零构建脚手架：package.json（dsh 三件套）+ cordis.patch.yml（insert id/name）
+1. 零构建脚手架：package.json（dsh 三件套，**description 必须写明「纯娱乐模拟盘 · 无真实交易功能」**）
+   + cordis.patch.yml（insert id/name）
    + lib/index.js（导出 {name, apply}）+ lib/client.js（window.__ModuleLoader__.load 包装）
 2. host 半：注册 /dsh-stock-pet/ping 路由，返回 JSON（用来证明 host 半活着）
 3. client 半：侧栏/浮层一个极简入口，证明 client 半活着
@@ -26,7 +29,7 @@
 |---|---|
 | docs/01-implementation-plan.md | 主方案：架构、模块、撮合规则、AI 层、里程碑 |
 | docs/03-dsh-pet-contracts.md | dsh-pet 能调什么、DSH 槽位/服务名、**带文件行号**；避免重复调研 |
-| docs/04-decisions.md | 7 条 ADR，尤其 ADR-001（不改 dsh-pet）、ADR-003（LLM 只出 intent） |
+| docs/04-decisions.md | 8 条 ADR，尤其 ADR-001（不改 dsh-pet）、ADR-003（LLM 只出 intent）、ADR-008（零真实交易） |
 
 ## 未决项
 
@@ -38,12 +41,15 @@
 
 ## 禁忌（违反就白干）
 
-1. 不改 dsh-pet 源码（ADR-001）。只走它已暴露的 HTTP 路由 / petApi7340。
-2. 行情必须在 host 侧抓（ADR-002）。三个免费源都不返回 CORS 头。
-3. LLM 只产出 intent JSON（ADR-003）。撮合、费用、记账全是确定性代码。
-4. 路径不写死，一律 $DSH_HOME 语义。
-5. 不擅自把实验插件装进用户的 desktop profile。
-6. 不执行未经授权的 commit / push / 发布。
+1. **纯娱乐、零真实交易**（docs/01 §0、ADR-008）：不接券商 / 交易所 / 支付渠道，不发起真实委托，
+   不代管真实资金；免责声明不可关闭。有人说「接个真实接口吧」= 直接驳回。
+2. 不改 dsh-pet 源码（ADR-001）。只走它已暴露的 HTTP 路由 / petApi7340。
+3. 行情必须在 host 侧抓（ADR-002）。三个免费源都不返回 CORS 头。
+4. LLM 只产出 intent JSON（ADR-003）。撮合、费用、记账全是确定性代码。
+5. 路径不写死，一律 $DSH_HOME 语义。
+6. 不擅自把实验插件装进用户的 desktop profile。
+7. Git 提交由模型自行判断时机 —— **觉得该交就交，不必逐次请示**；
+   `push` / 对外发布仍需用户授权（本仓库暂无 remote）。
 
 ## 本机环境速查
 
