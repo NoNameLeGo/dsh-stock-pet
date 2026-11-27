@@ -1,0 +1,36 @@
+# dsh-stock-pet
+
+DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
+
+1. **侧栏实时行情** —— 自选股（美股 / A股 / 港股聚合）常驻侧栏，无关注时兜底显示热门股
+2. **宠物炒股** —— 让 dsh-pet 里的宠物（当前 petId: whale-girl，中文名「蓝毛小女仆」，本项目口头叫「大肥鱼」）按预设策略或自然语言 AI 决策做**模拟买卖**，实时显示赚了多少亏了多少
+
+> 状态：**设计阶段（design-only）**。本仓库目前只有文档，没有代码。
+> 全程模拟盘，不接任何真实券商，不构成投资建议。
+
+## 一句话架构
+
+    host 抓行情（东财主 / 腾讯备 / 新浪三）
+      -> 撮合引擎（确定性代码，LLM 不碰）
+      -> 账本（带 prevHash，可重放）
+      -> 侧栏面板 + 大肥鱼表演（零侵入调用 dsh-pet 的 /broadcast、/anim）
+
+## 文档索引
+
+| 文件 | 内容 |
+|---|---|
+| docs/00-discovery.md | 需求拷问全过程（三轮问答 + 逐条结论） |
+| docs/01-implementation-plan.md | **主方案**：架构、模块、数据模型、撮合规则、AI 层、UI、里程碑 |
+| docs/02-market-data-research.md | 同类方案调研 + 三市场免费行情 API 实测对比 |
+| docs/03-dsh-pet-contracts.md | dsh-pet 对外接口与 DSH 插件契约（带文件行号证据） |
+| docs/04-decisions.md | 关键决策记录（ADR）与理由 |
+
+## 仓库位置
+
+- 本地：<workspace>\dsh-stock-pet
+- 父仓库 <workspace> 已忽略本目录（容器仓，无 remote）
+- **本仓库 remote 待定**：等你给出 GitHub 地址后补 git remote add origin
+
+## Quick start
+
+待 M0 落地后补（预计 pnpm install && pnpm build，再 dsh plugin add 装进 desktop profile）。

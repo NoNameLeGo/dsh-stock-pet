@@ -1,0 +1,27 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物
+lib/
+dist/
+*.tsbuildinfo
+
+# 日志与临时文件
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# 本地配置 / 密钥
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# 运行期状态（不该入库，真实落盘位置在 $DSH_HOME/dsh-stock-pet/）
+.sandbox/
+scratch/
