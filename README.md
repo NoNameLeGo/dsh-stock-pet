@@ -19,6 +19,7 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 
 | 文件 | 内容 |
 |---|---|
+| **docs/05-handoff.md** | **接手须知：新会话先读这一页** |
 | docs/00-discovery.md | 需求拷问全过程（三轮问答 + 逐条结论） |
 | docs/01-implementation-plan.md | **主方案**：架构、模块、数据模型、撮合规则、AI 层、UI、里程碑 |
 | docs/02-market-data-research.md | 同类方案调研 + 三市场免费行情 API 实测对比 |
