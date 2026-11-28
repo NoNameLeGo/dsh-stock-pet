@@ -1,6 +1,6 @@
 {
   "name": "dsh-stock-pet",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "侧栏三市场实时行情 + 让 dsh-pet 的宠物做模拟炒股并实时结算盈亏。纯娱乐模拟盘 · 无真实交易功能：不接券商 / 交易所 / 支付渠道，不发起真实委托，不碰真实资金。",
   "keywords": [
     "dsh",
@@ -26,11 +26,15 @@
   ],
   "license": "MIT",
   "private": true,
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
-    "test": "node test/host-smoke.mjs && node test/client-smoke.mjs",
+    "test": "node test/feed-smoke.mjs && node test/host-smoke.mjs && node test/client-smoke.mjs",
+    "test:feed": "node test/feed-smoke.mjs",
     "test:host": "node test/host-smoke.mjs",
-    "test:client": "node test/client-smoke.mjs"
+    "test:client": "node test/client-smoke.mjs",
+    "test:live": "node test/live-quotes.mjs"
   },
   "dsh": {
     "bundle": {

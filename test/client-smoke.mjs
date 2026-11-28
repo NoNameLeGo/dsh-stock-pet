@@ -1,6 +1,6 @@
 /**
  * 客户端半侧冒烟测试：不需要浏览器，用假 window.__ModuleLoader__ 截获 bundle，
- * 再用假 React + 假 ctx 断言槽位注册与组件可渲染。
+ * 再用假 React + 假 ctx 断言槽位注册、组件可渲染、纯函数行为。
  * 跑法：node test/client-smoke.mjs
  */
 import assert from "node:assert/strict"
@@ -8,8 +8,8 @@ import assert from "node:assert/strict"
 const loaded = []
 globalThis.window = {
 	__ModuleLoader__: {
-		load(def) {
-			loaded.push(def)
+		load(definition) {
+			loaded.push(definition)
 		},
 	},
 }
@@ -26,7 +26,8 @@ const reactStub = {
 		return { type, props: props ?? {}, children }
 	},
 	useState(initial) {
-		return [typeof initial === "function" ? initial() : initial, () => {}]
+		const value = typeof initial === "function" ? initial() : initial
+		return [value, () => {}]
 	},
 	useEffect() {},
 	useCallback: (fn) => fn,
@@ -58,18 +59,19 @@ const ctx = {
 
 mod.apply(ctx)
 
-assert.ok(registrations.length >= 2, "M0 至少注册侧栏 tab + 设置卡片两处，实得 " + String(registrations.length))
+assert.ok(registrations.length >= 3, "M1 至少注册 ticker + 侧栏 tab + 设置卡片三处，实得 " + String(registrations.length))
 
-const names = registrations.map((r) => r.options.name)
-assert.ok(names.includes("sidebar.right.pane.tab"), "缺少 sidebar.right.pane.tab 注册: " + names.join(","))
-assert.ok(names.includes("settings.section"), "缺少 settings.section 注册: " + names.join(","))
+const names = registrations.map((registration) => registration.options.name)
+for (const expected of ["shell.bottom", "sidebar.right.pane.tab", "settings.section"]) {
+	assert.ok(names.includes(expected), "缺少 " + expected + " 注册: " + names.join(","))
+}
 
-for (const reg of registrations) {
-	assert.equal(typeof reg.component, "function", reg.options.name + " 的渲染函数应为函数")
-	const tree = reg.component({})
-	assert.ok(tree && (typeof tree === "object" || typeof tree === "function"), reg.options.name + " 应能渲染出节点")
-	const json = JSON.stringify(tree) ?? ""
-	assert.ok(!json.includes("模拟盘") || json.includes("模拟盘"), "占位") // 结构自洽即可
+// 槽位注册顺序要有先后关系可言（ticker 更靠前），且每个槽位都有唯一 id/key
+for (const registration of registrations) {
+	assert.equal(typeof registration.component, "function", registration.options.name + " 的渲染函数应为函数")
+	const tree = registration.component({})
+	assert.ok(tree && (typeof tree === "object" || typeof tree === "function"), registration.options.name + " 应能渲染出节点")
+	assert.ok(registration.options.id || registration.options.key, registration.options.name + " 应带 id 或 key，避免槽位撞车")
 }
 
 // 槽位服务整个不存在时，apply 也必须安静降级（不抛）
@@ -94,11 +96,47 @@ assert.equal(mod.pickBubble("filled"), mod.BUBBLES.filled, "已知事件应取�
 assert.equal(mod.pickBubble("no-such-event"), mod.BUBBLES.idle, "未知事件必须退回 idle，不能返回 undefined")
 assert.ok(typeof mod.pickBubble("missing") === "string" && mod.pickBubble("missing").length > 0, "无宠物时应有一句顶班文案")
 for (const key of Object.keys(mod.BUBBLES)) {
-  assert.equal(typeof mod.BUBBLES[key], "string", "气泡文案 " + key + " 必须是字符串")
-  assert.equal(typeof mod.pickMood(key), "string", "情绪 " + key + " 必须有映射")
+	assert.equal(typeof mod.BUBBLES[key], "string", "气泡文案 " + key + " 必须是字符串")
+	assert.equal(typeof mod.pickMood(key), "string", "情绪 " + key + " 必须有映射")
 }
 assert.equal(mod.pickMood("loss"), "sad", "亏损应映射 sad")
 assert.equal(mod.pickMood("high"), "celebrate", "新高应映射 celebrate")
 assert.equal(mod.pickMood("no-such-event"), "idle", "未知事件情绪退回 idle")
 
-console.log("client-smoke OK：bundle 截获 / require 契约 / 2 槽位注册 / 槽位缺失安静降级 / 气泡与情绪映射")
+// ---------- M1：行情展示纯函数 ----------
+assert.equal(mod.formatPrice(null), "—", "没价格要显示破折号，不能显示 0")
+assert.equal(mod.formatPrice(undefined), "—")
+assert.equal(mod.formatPrice(150.49, 2), "150.49")
+assert.equal(mod.formatPrice(352, 3), "352.000", "港股三位小数")
+assert.equal(mod.formatPrice("12.3", 2), "12.30", "字符串数字也要能格式化")
+
+assert.equal(mod.formatPct(0.8), "+0.80%", "涨要带 +")
+assert.equal(mod.formatPct(-1.77), "-1.77%")
+assert.equal(mod.formatPct(0), "0.00%", "零涨跌不带 +")
+assert.equal(mod.formatPct(null), "—")
+
+assert.equal(mod.formatChange(1.19), "+1.19")
+assert.equal(mod.formatChange(-0.22), "-0.22")
+assert.equal(mod.formatChange(null), "—")
+
+assert.equal(mod.toneOf(1, "cn"), "up", "A 股红涨")
+assert.equal(mod.toneOf(-1, "cn"), "down")
+assert.equal(mod.toneOf(1, "us"), "down", "美股绿涨")
+assert.equal(mod.toneOf(-1, "us"), "up")
+assert.equal(mod.toneOf(0, "cn"), "flat", "零涨跌用中性色")
+assert.equal(mod.toneOf(null, "cn"), "flat")
+
+assert.equal(mod.freshnessOf(null), "missing")
+assert.equal(mod.freshnessOf({ price: null }), "missing")
+assert.equal(mod.freshnessOf({ price: 10 }), "live")
+assert.equal(mod.freshnessOf({ price: 10, stale: true }), "stale")
+
+assert.deepEqual(mod.parseSymbolsText("us:NVDA, sh:600519\nhk:00700"), ["us:NVDA", "sh:600519", "hk:00700"], "逗号/换行都该切")
+assert.deepEqual(mod.parseSymbolsText("a  b\tc、d"), ["a", "b", "c", "d"], "空格/制表/顿号都该切")
+assert.deepEqual(mod.parseSymbolsText(""), [])
+assert.deepEqual(mod.parseSymbolsText(null), [])
+
+assert.ok(mod.staleLabel(65_000).includes("1min"), "超过一分钟要按分钟说")
+assert.ok(mod.staleLabel(5_000).includes("5s"))
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分")

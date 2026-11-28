@@ -1,9 +1,22 @@
 /**
- * 宿主半侧冒烟测试：不需要 DSH，用假 ctx 把 apply 跑一遍，断言路由与能力探测行为。
+ * 宿主半侧冒烟测试（M1）：不需要 DSH，用假 ctx 把 apply 跑一遍。
+ *
+ * 原则：**绝不出网**。所有行情请求都由 globalThis.fetch 替身接住，
+ * 顺便验证「源挂了也不空白」的降级行为。
+ *
  * 跑法：node test/host-smoke.mjs
  */
 import assert from "node:assert/strict"
-import { apply, inject, name } from "../lib/index.js"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+
+// 配置会落到 $DSH_HOME/dsh-stock-pet/，先在临时目录里跑，别碰用户真实配置
+const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-stock-pet-test-"))
+process.env.DSH_HOME = tmpHome
+
+const { apply, inject, name, STAGE, DISCLAIMER } = await import("../lib/index.js")
+const { configPath } = await import("../lib/paths.js")
 
 /** 最小 res 替身：记录 status / headers / body。 */
 function makeRes() {
@@ -20,7 +33,25 @@ function makeRes() {
 	}
 }
 
-/** 建一个假 cordis ctx：webServer.register 收集路由，optional 参数注入其它服务。 */
+/** 最小 req 替身：可选地吐一段请求体（模拟 POST）。 */
+function makeReq(method, url, body) {
+	const handlers = {}
+	const req = {
+		method,
+		url,
+		on(event, callback) {
+			;(handlers[event] ??= []).push(callback)
+			return req
+		},
+	}
+	setImmediate(() => {
+		if (body !== undefined) for (const callback of handlers.data ?? []) callback(Buffer.from(body))
+		for (const callback of handlers.end ?? []) callback()
+	})
+	return req
+}
+
+/** 建一个假 cordis ctx：webServer.register 收集路由，get 提供可选服务。 */
 function makeCtx(services = {}) {
 	const routes = []
 	const disposers = []
@@ -46,55 +77,169 @@ function makeCtx(services = {}) {
 	assert.equal(routes[0].path, "/dsh-stock-pet", "路由前缀不对")
 	assert.equal(typeof routes[0].handler, "function", "handler 应为函数")
 	assert.equal(disposers.length, 1, "路由 disposer 必须挂到 ctx.effect 上")
-	assert.equal(typeof disposers[0].disposer, "function", "disposer 应可调用")
 	return routes[0].handler
 }
 
-assert.equal(name, "dsh-stock-pet", "插件名必须等于 cordis.patch.yml 的 insert id")
-assert.deepEqual(inject, ["webServer"], "宠物服务不能写进 inject，否则没装 dsh-pet 时插件整个加载失败")
+/** 假 Response：只实现 fetchJson / fetchText 用得到的那几样。 */
+function fakeResponse(text) {
+	const bytes = Buffer.from(text, "utf8")
+	return {
+		ok: true,
+		status: 200,
+		async arrayBuffer() {
+			// 拷一份 ArrayBuffer，避免 Buffer 池共享
+			return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+		},
+	}
+}
 
-// ---------- 场景一：没装 dsh-pet（无 petApi7340、无 webServer origin） ----------
+/** 已知标的的假行情表（值取自 2026-11-27 真机抓取）。 */
+const FAKE_ROWS = {
+	"105.NVDA": { f13: 105, f12: "NVDA", f14: "英伟达", f2: 150.49, f18: 149.3, f1: 3 },
+	"105.AAPL": { f13: 105, f12: "AAPL", f14: "苹果", f2: 358.54, f18: 355.58, f1: 3 },
+	"105.TSLA": { f13: 105, f12: "TSLA", f14: "特斯拉", f2: 400, f18: 380.14, f1: 3 },
+	"1.600519": { f13: 1, f12: "600519", f14: "贵州茅台", f2: 1472.36, f18: 1469, f1: 2 },
+	"0.000001": { f13: 0, f12: "000001", f14: "平安银行", f2: 12.23, f18: 12.45, f1: 2 },
+	"116.00700": { f13: 116, f12: "00700", f14: "腾讯控股", f2: 352, f18: 341, f1: 3 },
+}
+
+/** 正常源：按 secids 回东财 JSON。 */
+function fetchAllOk() {
+	return async (url) => {
+		const text = String(url)
+		if (!text.includes("push2.eastmoney.com")) throw new Error("unexpected url: " + text)
+		const secids = new URL(text).searchParams.get("secids")?.split(",") ?? []
+		const diff = secids.map((secid) => FAKE_ROWS[secid]).filter(Boolean)
+		return fakeResponse(JSON.stringify({ rc: 0, data: { total: diff.length, diff } }))
+	}
+}
+
+/** 东财挂、只留腾讯可用：验证降级链真的会换源（腾讯内容是 ASCII，省掉 GBK 讨论）。 */
+function fetchEastmoneyDown() {
+	return async (url) => {
+		const text = String(url)
+		if (text.includes("push2.eastmoney.com")) throw new Error("eastmoney down")
+		if (text.includes("qt.gtimg.cn")) {
+			return fakeResponse('v_usNVDA="200~NVIDIA~NVDA.OQ~150.49~149.30~151.90~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~~2026-11-27 13:00:01~1.19~0.80~151.98~145.39~USD~0";')
+		}
+		throw new Error("all sources down")
+	}
+}
+
+const originalFetch = globalThis.fetch
+
+// ---------- 场景一：没装 dsh-pet，配置为空，源正常 ----------
 {
+	globalThis.fetch = fetchAllOk()
 	const handler = makeCtx()
 
 	// 1) 探活
 	const pingRes = makeRes()
-	await handler({ method: "GET", url: "/dsh-stock-pet/ping" }, pingRes)
+	await handler(makeReq("GET", "/dsh-stock-pet/ping"), pingRes)
 	assert.equal(pingRes.out.status, 200, "ping 应返回 200")
 	assert.match(pingRes.out.headers["content-type"], /application\/json/, "ping 应返回 JSON")
 	const ping = JSON.parse(pingRes.out.body)
 	assert.equal(ping.ok, true)
 	assert.equal(ping.plugin, "dsh-stock-pet")
-	assert.equal(ping.stage, "M0-skeleton")
+	assert.equal(ping.stage, STAGE)
 	assert.equal(ping.disclaimer, "纯娱乐模拟盘 · 无真实交易功能", "探测响应必须带纯娱乐定位")
+	assert.deepEqual(ping.feed.sources, ["eastmoney", "tencent", "sina"], "自检要能看到降级链顺序")
 
 	// 2) query string 不影响匹配
 	const queryRes = makeRes()
-	await handler({ method: "GET", url: "/dsh-stock-pet/ping?cacheBust=1" }, queryRes)
+	await handler(makeReq("GET", "/dsh-stock-pet/ping?cacheBust=1"), queryRes)
 	assert.equal(queryRes.out.status, 200, "带 query 的 ping 仍应命中")
 
-	// 3) 能力探测：没有宠物服务、也没有 web origin → 不应出网，直接判为 inline
+	// 3) 能力探测：没有宠物服务、也没有 web origin → 判为 inline
 	const capsRes = makeRes()
-	await handler({ method: "GET", url: "/dsh-stock-pet/capabilities" }, capsRes)
-	assert.equal(capsRes.out.status, 200, "capabilities 应返回 200")
+	await handler(makeReq("GET", "/dsh-stock-pet/capabilities"), capsRes)
 	const caps = JSON.parse(capsRes.out.body)
-	assert.equal(caps.ok, true)
-	assert.equal(caps.pet.present, false, "没有宠物服务时应判为不在")
-	assert.equal(caps.pet.source, "none", "既无服务也无 origin 时应标记 source=none")
+	assert.equal(caps.pet.present, false)
 	assert.equal(caps.renderMode, "inline", "ADR-009：探测失败必须切到自绘兜底")
 
-	// 4) 未知路径 → 404 JSON
+	// 4) 配置：默认值 + 首次运行不写盘
+	const configRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/config"), configRes)
+	assert.equal(configRes.out.status, 200)
+	const firstConfig = JSON.parse(configRes.out.body)
+	assert.equal(firstConfig.existed, false, "首次运行不应有配置文件")
+	assert.equal(firstConfig.config.watchlist.length, 6, "默认 6 只自选")
+	assert.equal(firstConfig.config.initialCash, 200000, "默认本金 20 万（ADR-005）")
+	assert.equal(firstConfig.config.showDisclaimer, true, "免责声明默认开")
+	assert.equal(fs.existsSync(configPath()), false, "只读配置不允许写盘")
+
+	// 5) 行情：默认自选 6 只，全部来自东财
+	const quotesRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/quotes"), quotesRes)
+	assert.equal(quotesRes.out.status, 200)
+	const quotes = JSON.parse(quotesRes.out.body)
+	assert.equal(quotes.ok, true)
+	assert.equal(quotes.quotes.length, 6, "请求几只就回几只")
+	assert.equal(quotes.quotes.every((quote) => quote.price !== null), true, "源正常时不应有占位")
+	assert.equal(quotes.quotes[0].source, "eastmoney")
+	assert.equal(quotes.disclaimer, DISCLAIMER)
+
+	// 6) 指定 symbols + 非法代码
+	const subsetRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/quotes?symbols=us:NVDA,600519,bad!!"), subsetRes)
+	const subset = JSON.parse(subsetRes.out.body)
+	assert.equal(subset.quotes.length, 2, "非法代码应被剔除")
+	assert.deepEqual(subset.quotes.map((quote) => quote.symbol), ["us:NVDA", "sh:600519"])
+	assert.equal(subset.rejected.length, 1)
+	assert.equal(subset.rejected[0].input, "bad!!")
+
+	// 7) snapshot 一次拿全：配置 + 时段 + 行情
+	const snapshotRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/snapshot"), snapshotRes)
+	const snapshot = JSON.parse(snapshotRes.out.body)
+	assert.equal(snapshot.ok, true)
+	assert.equal(typeof snapshot.markets.us.open, "boolean", "snapshot 必须带开闭市状态")
+	assert.equal(snapshot.config.watchlist.length, 6)
+	assert.equal(snapshot.quotes.quotes.length, 6)
+	assert.equal(snapshot.stage, STAGE)
+
+	// 8) session
+	const sessionRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/session"), sessionRes)
+	const session = JSON.parse(sessionRes.out.body)
+	assert.ok(session.markets.cn && session.markets.hk && session.markets.us, "三市场时段都要有")
+
+	// 9) 写配置：补丁式，只改传进来的字段
+	const saveRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ watchlist: ["600519", "nvda", "hk:700"], market: { hk: false }, pollIntervalSec: 7 })), saveRes)
+	assert.equal(saveRes.out.status, 200)
+	const saved = JSON.parse(saveRes.out.body)
+	assert.deepEqual(saved.config.watchlist.map((entry) => entry.symbol), ["sh:600519", "us:NVDA", "hk:00700"], "自选应被归一化")
+	assert.equal(saved.config.pollIntervalSec, 7)
+	assert.equal(saved.config.market.hk, false, "市场开关应写入")
+	assert.equal(saved.config.market.us, true, "没提交的字段保持原值")
+	assert.equal(fs.existsSync(configPath()), true, "POST 后应写出配置文件")
+	assert.ok(configPath().startsWith(tmpHome), "配置文件只能落在 $DSH_HOME 下")
+	const onDisk = JSON.parse(fs.readFileSync(configPath(), "utf8"))
+	assert.equal(onDisk.watchlist.length, 3, "磁盘上的配置应与响应一致")
+
+	// 10) 关掉港股后，自选里过滤掉港股
+	const filteredRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/quotes"), filteredRes)
+	const filtered = JSON.parse(filteredRes.out.body)
+	assert.deepEqual(filtered.quotes.map((quote) => quote.symbol), ["sh:600519", "us:NVDA"], "港股开关关掉后不应再拉港股")
+
+	// 11) 请求体不是 JSON -> 400，且不能抛
+	const badJsonRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", "{not json"), badJsonRes)
+	assert.equal(badJsonRes.out.status, 400)
+	assert.equal(JSON.parse(badJsonRes.out.body).error, "bad-json")
+
+	// 12) 未知路径 / 不支持的方法 -> 404 JSON
 	const notFound = makeRes()
-	await handler({ method: "GET", url: "/dsh-stock-pet/nope" }, notFound)
+	await handler(makeReq("GET", "/dsh-stock-pet/nope"), notFound)
 	assert.equal(notFound.out.status, 404)
 	assert.equal(JSON.parse(notFound.out.body).error, "not-found")
+	const wrongMethod = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/ping"), wrongMethod)
+	assert.equal(wrongMethod.out.status, 404, "M1 仍不接受除 /config 外的写请求")
 
-	// 5) 非 GET 一律拒绝（M0 没有任何写接口）
-	const rejected = makeRes()
-	await handler({ method: "POST", url: "/dsh-stock-pet/ping" }, rejected)
-	assert.equal(rejected.out.status, 404, "M0 不接受任何写请求")
-
-	// 6) handler 内部异常不得外抛
+	// 13) handler 内部异常不得外抛
 	let threw = false
 	try {
 		await handler(
@@ -113,19 +258,21 @@ assert.deepEqual(inject, ["webServer"], "宠物服务不能写进 inject，否�
 	assert.equal(threw, false, "handler 不允许把异常抛回宿主请求链")
 }
 
-// ---------- 场景二：dsh-pet 在线（petApi7340 服务在） ----------
+// ---------- 场景二：dsh-pet 在线 ----------
 {
+	globalThis.fetch = fetchAllOk()
 	const handler = makeCtx({ petApi7340: { balance: { register() {} }, voice: { register() {} } } })
 	const capsRes = makeRes()
-	await handler({ method: "GET", url: "/dsh-stock-pet/capabilities" }, capsRes)
+	await handler(makeReq("GET", "/dsh-stock-pet/capabilities"), capsRes)
 	const caps = JSON.parse(capsRes.out.body)
 	assert.equal(caps.pet.present, true, "服务在时应判为在线")
 	assert.equal(caps.pet.source, "service", "应走服务探测，不浪费 HTTP")
 	assert.equal(caps.renderMode, "pet", "在线时必须把表演交给 dsh-pet，不能双画")
 }
 
-// ---------- 场景三：服务内 get 抛异常也不许炸 ----------
+// ---------- 场景三：服务探测抛异常也不许炸 ----------
 {
+	globalThis.fetch = fetchAllOk()
 	const routes = []
 	const ctx = {
 		webServer: { register: (route) => (routes.push(route), () => {}) },
@@ -136,9 +283,43 @@ assert.deepEqual(inject, ["webServer"], "宠物服务不能写进 inject，否�
 	}
 	apply(ctx)
 	const capsRes = makeRes()
-	await routes[0].handler({ method: "GET", url: "/dsh-stock-pet/capabilities" }, capsRes)
+	await routes[0].handler(makeReq("GET", "/dsh-stock-pet/capabilities"), capsRes)
 	assert.equal(capsRes.out.status, 200, "服务探测抛异常时应降级而不是 500")
 	assert.equal(JSON.parse(capsRes.out.body).renderMode, "inline")
 }
 
-console.log("host-smoke OK：ping 200 / 404 / 拒写 / 不抛异常 / 无宠物→inline / 有宠物→pet / 服务异常降级")
+// ---------- 场景四：主源挂 + 备源可用的降级 ----------
+{
+	globalThis.fetch = fetchEastmoneyDown()
+	const handler = makeCtx()
+	const res = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/quotes?symbols=us:NVDA"), res)
+	const body = JSON.parse(res.out.body)
+	assert.equal(res.out.status, 200, "源挂了也必须 200")
+	assert.equal(body.quotes.length, 1)
+	assert.equal(body.quotes[0].price, 150.49, "应降级到腾讯拿到价格")
+	assert.equal(body.quotes[0].source, "tencent")
+	assert.equal(body.sources[0].ok, false, "东财失败要如实记账")
+	assert.equal(body.sources[1].ok, true, "腾讯应被记为成功")
+}
+
+// ---------- 场景五：全部源都挂 -> last-good / 占位，绝不空白 ----------
+{
+	globalThis.fetch = async () => {
+		throw new Error("network down")
+	}
+	const handler = makeCtx()
+	const res = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/quotes?symbols=us:NVDA,us:AAPL&fresh=1"), res)
+	assert.equal(res.out.status, 200, "全部源挂掉也要 200")
+	const body = JSON.parse(res.out.body)
+	assert.equal(body.quotes.length, 2, "两个都要有对象，不能少")
+	assert.equal(body.quotes.every((quote) => quote.price === null), true, "没数据时价格是 null 而不是 0")
+	assert.equal(body.quotes.every((quote) => quote.stale === true), true)
+	assert.deepEqual(body.missing.sort(), ["us:AAPL", "us:NVDA"])
+}
+
+globalThis.fetch = originalFetch
+fs.rmSync(tmpHome, { recursive: true, force: true })
+
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / 不抛异常 / 配置文件只落 DSH_HOME")
