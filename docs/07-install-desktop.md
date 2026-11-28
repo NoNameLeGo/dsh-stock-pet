@@ -1,0 +1,64 @@
+# 07 · 装进 profile 验收（M1）
+
+> 用途：把 M1 的界面真的挂到 desktop profile 上看一眼。
+> 装完**必须重启 DSH** —— 插件在启动时加载，热插拔没有捷径。
+> 重启会断开当前会话页面，历史消息与文件都在，不影响。
+
+## 一、为什么是这条路
+
+profile 的 `package.json` 要同时对齐三处，漏一处就是「装上了没加载」或「加载了找不到包」：
+
+1. `dependencies` 加 `"dsh-stock-pet": "link:<workspace>/dsh-stock-pet"` —— 让 profile 能解析到包
+2. `dsh.profile.bundles` 加 `"dsh-stock-pet"` —— 让 DSH 把本包当 bundle 组成配置树
+3. `node_modules/dsh-stock-pet` 建 junction 指向仓库 —— 免跑 pnpm 也能立刻解析
+
+**刻意不跑 `pnpm install`**：本机 desktop profile 由 DSH 自带的插件管理器维护（`.plugin-manager/logs`），
+它带供应链校验与 `minimumReleaseAge` 策略。手工并发跑 pnpm 有撞车风险。
+零构建 + `link:` 依赖本身也不需要下载任何东西。
+
+## 二、装法（三档，从轻到重）
+
+    # 1) 只看计划，什么都不改
+    node scripts/install-profile.mjs
+
+    # 2) 真装（先备份 package.json → package.json.bak-dsh-stock-pet-<时间戳>）
+    node scripts/install-profile.mjs --apply
+
+    # 3) 撤回
+    node scripts/install-profile.mjs --rollback
+
+换 profile 就带环境变量：`DSH_PROFILE=some-profile DSH_HOME=...`。
+
+## 三、验收信号（M1）
+
+重启后在 DSH 里依次看：
+
+1. **宿主活着**：`curl http://127.0.0.1:2673/dsh-stock-pet/ping` 返回
+   `{"ok":true,"stage":"M1-market",...,"feed":{"sources":["eastmoney","tencent","sina"],...}}`
+2. **底部 ticker**：三栏下方出现一条，每 3 秒轮一只自选股（价格 + 涨跌幅 + 灰/黑点表示新鲜度，
+   右侧带「模拟盘 · 不构成投资建议」）
+3. **右侧栏页**：「🐟 大肥鱼炒股」页 —— 三市场时段一行（周末会显示「休市·周末」）、
+   6 只自选股价格与涨跌幅、底部一行降级链状态（形如「东财 ✓ 147ms/6」）
+4. **设置 → 插件 → 模拟炒股**：改自选股（例如加 `sz:300750`）、关掉港股开关、保存；
+   保存后 ticker 与面板应在下一轮拉取后跟着变，且
+   `%DSH_HOME%\\dsh-stock-pet\\config.json` 出现。
+
+### M1 验收时看不到的东西（不是 bug）
+
+- 持仓 / 成本 / 盈亏 / 净值曲线 —— M2 才写
+- 宠物真的说话或做动作 —— M4；现在只有面板内的 🐟 占位（dsh-pet 在线时连占位都不画，只写一行说明）
+- 左侧栏图标入口 —— `sidebar.panellist` 契约未取证，M2 补
+
+## 四、出问题怎么查
+
+| 现象 | 先看哪里 |
+|---|---|
+| 面板 / ticker 没出现 | DSH 启动日志；大概率是槽位名不对。前端 `console.warn` 里会有「XXX 注册失败」 |
+| `/ping` 404 | 包没加载：确认 profile package.json 三处都改到了、junction 存在 |
+| 面板在但没数据 | `curl /dsh-stock-pet/quotes` 看 `sources` 里哪家失败；周末/节假日价格本来就不动 |
+| 装完 DSH 起不来 | 先 `node scripts/install-profile.mjs --rollback` + 重启，再回来查日志 |
+
+## 五、回滚
+
+`--rollback` 会删掉依赖行、bundle 行与 junction，然后重启即恢复原状。
+运行期数据留在 `$DSH_HOME/dsh-stock-pet/config.json`（要不要删随你，它只影响自选股设置）。
