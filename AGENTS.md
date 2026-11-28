@@ -3,13 +3,15 @@
 ## 这是什么
 
 DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模拟炒股并实时结算盈亏。
-当前处于 **M0 骨架期**：`lib/` 里只有一条 ping 路由和侧栏空壳，行情 / 撮合 / 账本 / AI 尚未开写。
+当前处于 **M1 行情期**：标的归一化 + 三市场行情（东财主 / 腾讯备 / 新浪三）+ 降级链 + 交易时段 +
+底部 ticker + 右侧栏行情面板 + 配置落盘都已落地（记录见 docs/06）；撮合 / 账本 / AI 仍是零行。
 
 > ⚠️ **纯娱乐插件，没有任何真实交易功能**：不接券商 / 交易所 / 支付渠道，不能下真实委托，
 > 不碰真实资金。所有买卖与盈亏只是插件内 JSON 账本里的虚拟数字。
 > 这是产品定位而非可裁剪功能项（docs/01 §0、docs/04 ADR-008）。
 
-新会话或接手者：**先读 docs/05-handoff.md**（一分钟现状 + M0 具体步骤 + 未决项 + 禁忌），再读 docs/01-implementation-plan.md。
+新会话或接手者：**先读 docs/05-handoff.md**（一分钟现状 + 下一步具体步骤 + 未决项 + 禁忌），
+再读 docs/01-implementation-plan.md（主方案）与 docs/06-m1-market-data.md（M1 落地记录 / 数据契约）。
 
 ## 仓库结构说明
 
@@ -58,12 +60,18 @@ DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模�
 
 ## 目录规划（M0 起）
 
-    lib/index.js   宿主半侧入口（cordis 插件：name / inject / apply；零构建，直接是产物）
-    lib/client.js  浏览器半侧（window.__ModuleLoader__.load 包一层）
-    docs/          设计文档
-    test/          仓库内冒烟测试（不需要 DSH 就能跑）
+    lib/index.js       宿主半侧入口（cordis 插件：name / inject / apply；零构建，直接是产物）
+    lib/client.js      浏览器半侧（window.__ModuleLoader__.load 包一层）
+    lib/capabilities.js 宠物通道探测（ADR-009 兜底开关）
+    lib/symbols.js     标的 ID 归一化 + 三源代码/交易所映射
+    lib/session.js     三市场交易时段（Intl 现算，不引 tz 库）
+    lib/config.js      配置默认值 + 校验 + 原子落盘
+    lib/paths.js       $DSH_HOME 语义（只此一处拼路径）
+    lib/feeds/         行情源：common.js / quote.js / eastmoney.js / tencent.js / sina.js / chain.js
+    docs/              设计文档与里程碑记录
+    test/              仓库内冒烟测试（不需要 DSH 就能跑；test:live 才出网）
 
-零构建：不再另设 src/ 目录；M1 起的 feed / matching / ledger 等模块按 ESM 直接放进 lib/ 子目录，
+零构建：不另设 src/ 目录；后续的 matching / ledger / portfolio 等模块按 ESM 直接放进 lib/，
 由 lib/index.js 汇总。
 
 ## 当前进度
@@ -74,7 +82,9 @@ DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模�
 - [x] 实现方案与决策记录（docs/01 / docs/04）
 - [x] M0 插件骨架（manifest + patch + host ping 路由 + client 空壳，仓库内冒烟测试通过；
       装进 profile 的验收待用户点选，见 docs/05「未决项」）
-- [ ] M1 行情
+- [x] M0 收尾：ADR-009 宠物兜底（能力探测 + 面板内自绘）
+- [x] M1 行情（归一化 + 东财/腾讯/新浪 + 降级链 + 时段 + 配置 + ticker + 面板 + 离线测试；
+      真机三源各 20 只全命中，见 docs/06）
 - [ ] M2 撮合 + 账本 + 盈亏
 - [ ] M3 AI 决策
 - [ ] M4 大肥鱼联动

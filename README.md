@@ -5,7 +5,9 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 1. **侧栏实时行情** —— 自选股（美股 / A股 / 港股聚合）常驻侧栏，无关注时兜底显示热门股
 2. **宠物炒股** —— 让 dsh-pet 里的宠物（当前 petId: whale-girl，中文名「蓝毛小女仆」，本项目口头叫「大肥鱼」）按预设策略或自然语言 AI 决策做**模拟买卖**，实时显示赚了多少亏了多少
 
-> 状态：**设计阶段（design-only）**。本仓库目前只有文档，没有代码。
+> 状态：**M1 行情已落地**。自选股三市场行情（东财主 / 腾讯备 / 新浪三）、降级链、交易时段、
+> 底部 ticker、右侧栏面板、配置落盘与离线测试都已就绪；撮合 / 账本 / AI 决策仍是下一步。
+> 落地细节与数据契约见 [docs/06](docs/06-m1-market-data.md)。
 
 > ## ⚠️ 纯娱乐插件 —— 没有任何真实交易功能
 >
@@ -38,6 +40,7 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 | docs/02-market-data-research.md | 同类方案调研 + 三市场免费行情 API 实测对比 |
 | docs/03-dsh-pet-contracts.md | dsh-pet 对外接口与 DSH 插件契约（带文件行号证据） |
 | docs/04-decisions.md | 关键决策记录（ADR）与理由 |
+| docs/06-m1-market-data.md | M1 行情落地记录：数据契约、真机实测、ADR-010~012、已知限制 |
 
 ## 仓库位置
 
@@ -51,17 +54,21 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 
 ### 本地自测（不需要 DSH）
 
-    node test/host-smoke.mjs     # 假 ctx 跑 apply，断言 /dsh-stock-pet/ping 的 200 / 404 / 拒写
-    node test/client-smoke.mjs   # 假 window.__ModuleLoader__ 截获 bundle，断言槽位注册
-    node --test                  # 或者 npm test（两条一起跑）
+    npm test                      # 三段离线测试，全不出网
+    node test/feed-smoke.mjs      # 三家 parser × 三市场 + ID 归一化 + 时段 + 降级链不空白
+    node test/host-smoke.mjs      # 假 ctx 跑 apply，断言 6 条路由 / 配置读写归一化 / 源挂不空白
+    node test/client-smoke.mjs    # 假 window.__ModuleLoader__ 截获 bundle，断言槽位注册与纯函数
+    npm run test:live             # 可选：真机打三家行情源（会出网），20 只标的对照表
 
 ### 装进 profile（M0 验证，待确认）
 
 装法是「profile 的 package.json 加 link 依赖 + dsh.profile.bundles 加包名，再 pnpm install，
 重启 DSH」。具体命令等确认装哪个 profile 后再补，回滚 = 删掉那两行 + 重新 pnpm install。
 
-M0 的验收信号：
+验收信号（M1）：
 
-1. `curl http://127.0.0.1:<端口>/dsh-stock-pet/ping` 返回 `{"ok":true,"stage":"M0-skeleton",...}`
-2. 右侧栏出现「大肥鱼炒股」tab；设置 → 插件里出现「模拟炒股」卡片
-3. 两处都显示「宿主半侧在线 · v0.0.1 · pid …」
+1. `curl http://127.0.0.1:<端口>/dsh-stock-pet/ping` 返回 `{"ok":true,"stage":"M1-market",...}`
+2. 底部出现 ticker 条（每 3 秒轮一只自选股，带「模拟盘 · 不构成投资建议」）
+3. 右侧栏出现「大肥鱼炒股」页：三市场时段 + 自选股价格 / 涨跌幅 + 降级链状态一行
+4. 设置 → 插件 → 「模拟炒股」：改自选股 / 市场开关 / 轮询间隔，保存后落到
+   `$DSH_HOME/dsh-stock-pet/config.json`
