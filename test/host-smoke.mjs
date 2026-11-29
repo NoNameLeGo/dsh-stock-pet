@@ -167,7 +167,7 @@ const originalFetch = globalThis.fetch
 	assert.equal(firstConfig.config.initialCash, 200000, "默认本金 20 万（ADR-005）")
 	assert.equal(firstConfig.config.showDisclaimer, true, "免责声明默认开")
 	// M1.5 显示形态：默认仍是 dock（输入框上方），侧栏宽度与常驻开关要有默认值
-	assert.equal(firstConfig.config.tickerPlacement, "dock", "行情条默认放输入框上方")
+	assert.equal(firstConfig.config.tickerPlacement, "bottom", "行情条默认贴界面最底端（状态栏下面）")
 	assert.equal(firstConfig.config.sidePanelWidth, 280, "右侧面板默认宽度 280")
 	assert.equal(firstConfig.config.sidePanelPinned, true, "右侧面板默认常驻展开")
 	assert.equal(fs.existsSync(configPath()), false, "只读配置不允许写盘")

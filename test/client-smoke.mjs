@@ -82,7 +82,7 @@ assert.equal(registeredTabs[0].id, registeredTabs[0].kind, "tab 类型 id 与 ki
 assert.ok(registrations.length >= 3, "M1 至少注册 ticker + 侧栏 tab + 设置卡片三处，实得 " + String(registrations.length))
 
 const names = registrations.map((registration) => registration.options.name)
-for (const expected of ["conversation.input.dock", "sidebar.right.pane.tab", "settings.section"]) {
+for (const expected of ["shell.overlay", "sidebar.right.pane.tab", "settings.section"]) {
 	assert.ok(names.includes(expected), "缺少 " + expected + " 注册: " + names.join(","))
 }
 // shell.bottom 是 single 槽且已被 experimental-inspector 占住，绝不能再往那儿挤

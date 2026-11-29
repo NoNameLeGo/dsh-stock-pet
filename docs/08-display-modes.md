@@ -3,15 +3,18 @@
 > 目标：行情条不再只有「输入框上方」一种落点。用户在
 > **设置 → 模拟炒股 → 行情条放哪儿** 里选，保存后立刻生效（无需重启）。
 
-## 五种形态
+## 四种形态
 
 | id | 名字 | 落点 | 说明 |
 |---|---|---|---|
-| `dock` | 输入框上方 | `conversation.input.dock` | 默认。**占布局**（composer 上方整条），不遮任何内容 |
-| `top` | 界面最顶端 | `shell.overlay` + fixed | 贴窗口顶边，压在标题栏下沿之上 |
-| `bottom` | 界面最底端 | `shell.overlay` + fixed | 贴窗口底边（状态栏那一带） |
+| `bottom` | 界面最底端 | `shell.overlay` + fixed | **默认**。排在 DSH 自带状态栏（轮次 · tok/s · 缓存命中）**下面**，占窗口最底那 24px |
+| `top` | 界面最顶端 | `shell.overlay` + fixed | 贴窗口顶边，标题栏整体下移 24px |
 | `side` | 右侧小面板 | `shell.overlay` + fixed | 右侧一整块行情面板，**可收起成一条竖把手**（🐟），点把手展开 |
 | `off` | 不显示 | — | 彻底关掉，桌面只留右侧栏（M2 起还有持仓页） |
+
+> 早期还有一档 `dock`（输入框上方、走 `conversation.input.dock`）。2026-11-29 按用户要求**移除**：
+> 那条会占掉聊天区高度，而用户要的是「状态栏下面」。旧配置里写着 `dock` 的，读盘时按非法枚举
+> 自动回落到 `bottom`，不会让插件起不来。
 
 `side` 额外两个配置：`sidePanelWidth`（180–460px，默认 280）、
 `sidePanelPinned`（默认 true = 常驻展开；false = 默认收起成把手）。
@@ -19,15 +22,18 @@
 
 ## 为什么这么实现
 
-1. **两个槽位都注册，组件自门控。** `conversation.input.dock` 与 `shell.overlay` 各挂一个入口，
-   组件读 `config.tickerPlacement` 决定自己画不画。好处：设置里换形态**立刻生效**，
-   不用重挂槽位、不用重启。
-2. **`shell.overlay` 是 root 级浮层**，不占布局、跨会话常驻，所以 top/bottom/side 的位置
-   全靠自己 `position: fixed`；`shell.bottom` 是 single 槽且被 experimental-inspector 占着，
-   不能用（docs/03 §a2）。
-3. **一条共享轮询喂所有入口。** 之前 `useSnapshot()` 一挂载就自己拉一次 `/snapshot`；
-   现在行情条 + 右侧面板 + 设置卡片可能同时存在，各自拉就是 5 倍请求。
-   改成 `snapshotStore`（一个循环 + 多订阅者），周期仍由 `pollIntervalSec` 决定。
+1. **只挂 `shell.overlay` 一处，组件自门控。** `shell.overlay` 是 root 级浮层
+   （不占布局、跨会话常驻），底/顶/右侧三种形态都由它按 `config.tickerPlacement` 选，
+   设置里切换**立刻生效**、不用重挂槽位、不用重启。
+   （`shell.bottom` 是 single 槽且被 experimental-inspector 占着，不能用，见 docs/03 §a2。）
+2. **底/顶要让位，不能硬盖。** 状态栏是宿主自己的，盖住它就等于把「轮次 · tok/s」挡了。
+   CSS `padding-bottom` 对定高根容器无效，所以改成运行时把窗口根容器缩 24px
+   （`#root` → body 第一个元素 → body 依次尝试，写死像素高度 + 监听 `resize` 重算），
+   切走形态时清空内联样式。取到的根会经 `/__boot` 打点回报（`strip.layout`），
+   重启后能直接确认缩的是哪个元素。
+3. **一条共享轮询喂所有入口。** 行情条 + 右侧面板 + 设置卡片可能同时存在，
+   各自拉就是 5 倍请求。改成 `snapshotStore`（一个循环 + 多订阅者），
+   周期仍由 `pollIntervalSec` 决定。
 4. **浮层配色一律吃宿主主题变量**（`--dsw-alias-bg-layer-1` / `--dsw-alias-border`），
    深色浅色主题都不用单独适配。
 
