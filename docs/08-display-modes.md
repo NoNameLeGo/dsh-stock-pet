@@ -26,6 +26,24 @@
 位移超过 3px 判定为拖动，不会误触发切换。把手自己占 20px，主界面永远让出这一条，
 所以把手不会盖住对话内容。
 
+## 视觉：玻璃材质（参照 dsh-catppuccin）
+
+样式从内联 style 迁到注入的 class（内联写不了 hover / focus / 滚动条），
+材质配方参照本机 `dsh-catppuccin` 的 glass 层（思路照抄、代码不抄）：
+
+- **填充** `color-mix(in srgb, var(--dsw-alias-bg-layer-1) 58%, transparent)`
+- **描边** `color-mix(in srgb, var(--dsw-alias-label-primary) 15%, transparent)`
+- **顶边高光** `inset 0 1px 0 rgba(255,255,255,.22)`（玻璃边缘那道光）
+- **投影** `0 10px 30px color-mix(in srgb, var(--dsw-alias-bg-mask-2) 34%, transparent)`
+- **毛玻璃** `backdrop-filter: blur(14px) saturate(140%)`
+
+全部由 `--dsw-alias-*` 推导，所以**跟随当前主题**（Catppuccin 四套配色、明暗两套都自动适配）。
+配方变量挂在 `body` 上，后代都能继承；`prefers-reduced-motion` 下动画与过渡关闭。
+
+组件侧：行情行有 hover 高亮、新鲜度用颜色点（live 绿 / stale 黄）、
+价格与涨跌幅统一等宽 + tabular-nums（跳数字不抖）、
+按钮 hover 抬 1px、输入框聚焦有 3px 主题色光环、面板滚动条收细。
+
 ## 为什么这么实现
 
 1. **只挂 `shell.overlay` 一处，组件自门控。** `shell.overlay` 是 root 级浮层
