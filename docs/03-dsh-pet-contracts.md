@@ -93,6 +93,38 @@ SlotMap 用 module augmentation 声明（@deepseek-ai/dsh-client-ui-sidebar/src/
 （pet / dsh-context / catppuccin / meow / dsm-tools），要么 `immediately: true`（status-rotator）。
 我们原来是 `inject: []` + 无 immediately → 宿主半侧全绿，三个槽位一个都没注册。
 
+### a3) 客户端半侧真正加载不起来的两个坑（2026-11-29 打点实测）
+
+前一条（`immediately`）并不是真因。加了客户端打点（`/dsh-stock-pet/__boot`，见下）之后，
+轨迹把加载过程一行一行摊开：
+
+    module.start   | baseURI=dsh-app://app/ loader=object     ← bundle 被加载
+    factory.enter  | 开始求值 factory                          ← 工厂被调用
+    factory.react  | function                                  ← require("react") 成功
+    （没有 apply.enter）                                        ← apply 从未被调用
+
+**根因：模块导出形状不全。** DSH 的客户端加载器靠 `isPlugin / inject / apply` 判定
+「这个模块是不是 cordis 插件」；只导出 `apply + name` 的模块会被当成普通工具库直接丢掉。
+对照现场能加载的插件：
+
+| 插件 | 导出 |
+|---|---|
+| dsh-status-rotator | `exports.apply` / `exports.inject` / `exports.name` |
+| dsh-guizang-design | `exports.isPlugin = true` / `exports.inject = ['slots','uiWorkspace']` / `exports.apply` |
+
+所以本插件现在固定导出：
+
+    exports.isPlugin = true
+    exports.inject = ["slots"]      // 我们用到的客户端服务；sidebarRightTabs 走 ctx.get 不算硬依赖
+    exports.apply = apply
+    exports.name = PLUGIN
+
+补上这两行之后：`apply.enter`（slots=get=effect=object）→ `apply.done` → ticker 立刻出现。
+
+> 排障口子：`GET /dsh-stock-pet/__boot` 读客户端打点轨迹，
+> `GET /dsh-stock-pet/__client` 读宿主 `clientModules` 表（含 clientPath / rev / 启动批次）。
+> 两者都是内存态、只读、重启清空，不含用户数据。
+
 ### b) 设置面板
 
 - settings.section（list / root）：client-ui-settings/src/client/contract/slots.ts:57

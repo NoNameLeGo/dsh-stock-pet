@@ -44,10 +44,12 @@
 - [x] ~~装进 profile 验收~~ 2026-11-29 装进 desktop 完成（scripts/install-profile.mjs --apply）。
       宿主侧 6 条路由已在真实实例上验过（见 docs/07 §三「已实测」）：`/ping` `stage=M1-market`、
       `/snapshot` 6 只全有价、`/session` 三市场 weekend、`/capabilities` pet 在线，config.json 已落盘
-- [ ] **客户端半侧待重启复验**：2026-11-29 用 live Slots Inspector 复查发现三处槽位都没有本插件
-      occupant，根因是 `dsh.client` 写了 `inject: []` 又没 `immediately: true`（浏览器半侧根本不加载）。
-      已补 `immediately`，并顺手修正三处落点（ticker → `conversation.input.dock`；右侧栏必须先
-      `sidebarRightTabs.register` 再注册 `pane.tab`）。**重启 DSH 后**照 docs/03 §a2 复核 occupant
+- [x] ~~客户端半侧待重启复验~~ 2026-11-29 已解决并上线：真因是**模块导出形状不全**
+      （只导出 `apply + name`，缺 `isPlugin` / `inject`，加载器当普通库丢掉了）。
+      补 `exports.isPlugin = true` + `exports.inject = ["slots"]` 后 apply 正常执行、ticker 出现。
+      取证过程与排障口子（`/__boot`、`/__client`）记在 docs/03 §a3
+- [x] ~~行情条只有一种落点~~ → M1.5 做了 5 种形态（输入框上方 / 界面最顶端 / 界面最底端 /
+      右侧可收起小面板 / 不显示），设置里切换、立即生效，见 docs/08
 - [ ] 20 万本金 + 单只仓位 30% 的交互：A 股高价股（茅台一手 ≈15 万）会被拒单。
       可选调整：本金加到 100 万 / 把 maxPositionPct 调到 80% / 接受拒单（ADR-005 倾向「接受拒单」）
 - [ ] 侧栏图标入口（sidebar.panellist）契约待取证，M2 补

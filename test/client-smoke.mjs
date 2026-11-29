@@ -41,6 +41,10 @@ const mod = loaded[0].factory((id) => {
 
 assert.equal(typeof mod.apply, "function", "客户端入口应导出 apply")
 assert.equal(mod.name, "dsh-stock-pet")
+// 加载器靠这三样判定「是不是插件」：没有 inject（哪怕是空数组）会被当普通库丢掉
+assert.equal(mod.isPlugin, true, "必须显式 isPlugin = true")
+assert.ok(Array.isArray(mod.inject), "必须导出 inject 数组，否则 apply 永远不会被调用")
+assert.ok(mod.inject.includes("slots"), "inject 至少要声明 slots")
 
 const registrations = []
 const registeredTabs = []
