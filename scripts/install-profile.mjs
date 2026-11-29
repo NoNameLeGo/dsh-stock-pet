@@ -29,7 +29,7 @@ const PLUGIN = PKG.name
 const DEP_SPEC = "link:" + ROOT.split(path.sep).join("/")
 
 const args = new Set(process.argv.slice(2))
-const mode = args.has("--apply") ? "apply" : args.has("--rollback") ? "rollback" : "plan"
+const mode = args.has("--apply") ? "apply" : args.has("--rollback") ? "rollback" : args.has("--copy") || args.has("--sync") ? "copy" : "plan"
 
 const dshHome = process.env.DSH_HOME || path.join(os.homedir(), ".dsh")
 const profileName = process.env.DSH_PROFILE || "desktop"
@@ -125,6 +125,41 @@ if (mode === "apply") {
 	console.log("")
 	console.log("下一步：重启 DSH，然后按 docs/07-install-desktop.md 的四条信号验收。")
 	console.log("回滚：node scripts/install-profile.mjs --rollback")
+	process.exit(0)
+}
+
+if (mode === "copy") {
+	// 为什么还有这一档：2026-11-29 实测发现 —— profile 里**所有客户端半侧能加载的插件都是实体目录**，
+	// 只有 link:/junction 的两个（本插件 + 已失效的 eac-design-world）浏览器半侧一个槽位都没注册。
+	// 怀疑 DSH 把客户端模块当静态资源发给页面时只认 profile 内的真实路径，junction 解析到
+	// 仓库外就被拒。这一档把包**复制**成实体目录来验证这个假设。
+	const items = Array.from(new Set(["package.json", ...(Array.isArray(PKG.files) && PKG.files.length ? PKG.files : ["lib", "cordis.patch.yml", "README.md"])]))
+	if (!hasDep || !hasBundle) {
+		const saved = backup(profilePkgPath)
+		console.log("已备份 package.json →", path.basename(saved))
+		profilePkg.dependencies[PLUGIN] = DEP_SPEC
+		if (!hasBundle) profilePkg.dsh.profile.bundles.push(PLUGIN)
+		fs.writeFileSync(profilePkgPath, JSON.stringify(profilePkg, null, 2) + String.fromCharCode(10), "utf8")
+		console.log("✓ 已补 dependencies 与 dsh.profile.bundles")
+	}
+	removeLink()
+	fs.mkdirSync(linkPath, { recursive: true })
+	const copied = []
+	for (const item of items) {
+		const from = path.join(ROOT, item)
+		if (!fs.existsSync(from)) continue
+		fs.cpSync(from, path.join(linkPath, item), { recursive: true })
+		copied.push(item)
+	}
+	console.log("✓ 已materialize 成实体目录：", linkPath)
+	console.log("  复制内容：", copied.join(" / "))
+	const resolved = JSON.parse(fs.readFileSync(path.join(linkPath, "package.json"), "utf8"))
+	const patchFile = path.join(linkPath, resolved.dsh?.bundle?.patch ?? "")
+	if (resolved.dsh?.bundle?.patch && !fs.existsSync(patchFile)) fail("bundle patch 文件不存在：" + patchFile)
+	console.log("✓ 自检通过：", resolved.name + "@" + resolved.version, "· dsh.client =", JSON.stringify(resolved.dsh?.client ?? null))
+	console.log("")
+	console.log("改完代码要同步：node scripts/install-profile.mjs --sync")
+	console.log("重新重启 DSH 后按 docs/07 §三 验收。")
 	process.exit(0)
 }
 

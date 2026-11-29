@@ -17,7 +17,6 @@ profile 的 `package.json` 要同时对齐三处，漏一处就是「装上了�
 零构建 + `link:` 依赖本身也不需要下载任何东西。
 
 ## 二、装法（三档，从轻到重）
-
     # 1) 只看计划，什么都不改
     node scripts/install-profile.mjs
 
@@ -28,6 +27,22 @@ profile 的 `package.json` 要同时对齐三处，漏一处就是「装上了�
     node scripts/install-profile.mjs --rollback
 
 换 profile 就带环境变量：`DSH_PROFILE=some-profile DSH_HOME=...`。
+
+    # 4) 把包materialize 成 profile 里的实体目录（改完代码要重跑这一档）
+    node scripts/install-profile.mjs --copy     # 同 --sync
+
+### 为什么还要 --copy（junction 不够）
+
+2026-11-29 实测：`link:` + junction 的装法**宿主半侧完全正常**（6 条路由全通），
+但浏览器半侧一个槽位都没注册。对比同一个 profile 里已经加载成功的那批插件
+（dsh-pet / status-rotator / meow-cachebilling / dsh-context / dsh-market / dsh-mem）：
+**它们全是 node_modules 里的实体目录**，而当时 node_modules 里仅有的两个
+symlink 就是本插件和一个目标已被删除的 `eac-design-world`。
+
+推测 DSH 把客户端模块当静态资源发给页面时只认 profile 内的真实路径，
+junction 解析到 profile 之外的仓库目录会被拒。`--copy` 就是把这个假设做成一次实验：
+不再建 junction，直接把 `files` 白名单（package.json / lib / cordis.patch.yml / README.md）
+复制成实体目录。**代价**是改完代码必须 `--sync` 一次（不再自动跟随仓库）。
 
 ## 三、验收信号（M1）
 
