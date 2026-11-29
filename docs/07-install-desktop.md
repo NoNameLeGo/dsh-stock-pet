@@ -62,3 +62,26 @@ profile 的 `package.json` 要同时对齐三处，漏一处就是「装上了�
 
 `--rollback` 会删掉依赖行、bundle 行与 junction，然后重启即恢复原状。
 运行期数据留在 `$DSH_HOME/dsh-stock-pet/config.json`（要不要删随你，它只影响自选股设置）。
+
+## 六、本机实测记录（2026-11-29 15:44，desktop profile）
+
+装之前先确认：DSH 主进程 pid 33468 于 15:43:42 启动（端口 9029），插件目录是后加的 ——
+**cordis 会热加载 profile 的 package.json 变更**，改完不用重启就生效，这点与最初预期不同。
+
+| 项 | 结果 |
+|---|---|
+| `GET /dsh-stock-pet/ping` | 200 · `stage:"M1-market"` · `feed.sources:["eastmoney","tencent","sina"]` |
+| `GET /quotes` | 200 · 6 只自选全部 `source:"eastmoney"`，`ttlMs:60000`（周末） |
+| 冷启动自检 | `feed.cached:0 → 6`、`usExchange:{NVDA:105,AAPL:105,...}` 说明交易所探测与缓存都生效 |
+| `GET /session` | 三市场均 `phase:"weekend"`（当天周六，判定正确） |
+| `GET /capabilities` | `pet.present:true` · `source:"service"` · `renderMode:"pet"`（dsh-pet 在线，面板不画兜底鱼） |
+| `POST /config` | 200 · 归一化后回写 `%DSH_HOME%\\dsh-stock-pet\\config.json`（1196 字节，六个 symbol 带 alias 字段） |
+| 三处 UI | 待人工确认（脚本验不到）：底部 ticker / 右侧栏「🐟 大肥鱼炒股」/ 设置卡片 |
+
+> 装完第一次打开页面需要**刷新一次**（浏览器侧模块是页面加载时拉取的）。
+
+### 后续迭代的代价
+
+- 改 `lib/client.js` → 刷新页面即可
+- 改 `lib/index.js` 等宿主侧代码 → 需要插件重载（改 profile package.json 会触发 cordis 热加载；
+  实在不生效就重启 DSH）

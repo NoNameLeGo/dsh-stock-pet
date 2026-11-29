@@ -41,10 +41,9 @@
 ## 未决项
 
 - [ ] 仓库 remote 未配置（等 GitHub 地址）
-- [ ] **装进 profile 验收一直没做**：M0 就该做，卡在同一处 —— 本机 `dsh` CLI 不在 PATH；
-      往 `~/.dsh/profiles/` 写文件会卡住（试过 60s 无响应）。需要用户点选装法
-      （装 desktop / 手动指导 / 再等等），以及装完后的两条验收信号：
-      `curl /dsh-stock-pet/ping` 返回 `stage: "M1-market"`；底部出现 ticker 条、右侧栏出现「大肥鱼炒股」页
+- [x] ~~装进 profile 验收~~ 2026-11-29 装进 desktop 完成（scripts/install-profile.mjs --apply）。
+      宿主侧 6 条路由已在真实实例上验过（见 docs/07 §六）；**三处 UI 待人工确认**：
+      底部 ticker、右侧栏「大肥鱼炒股」页、设置 → 插件 → 模拟炒股卡片。刷新页面后才拉浏览器侧模块
 - [ ] 20 万本金 + 单只仓位 30% 的交互：A 股高价股（茅台一手 ≈15 万）会被拒单。
       可选调整：本金加到 100 万 / 把 maxPositionPct 调到 80% / 接受拒单（ADR-005 倾向「接受拒单」）
 - [ ] 侧栏图标入口（sidebar.panellist）契约待取证，M2 补
