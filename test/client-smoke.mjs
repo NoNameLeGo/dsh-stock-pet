@@ -43,10 +43,13 @@ assert.equal(typeof mod.apply, "function", "客户端入口应导出 apply")
 assert.equal(mod.name, "dsh-stock-pet")
 
 const registrations = []
+const registeredTabs = []
 const ctx = {
 	slots: {
 		inject(slotName, factory) {
-			factory()
+			const result = factory()
+			// 生成器形态（cordis 约定）要跑到第一次 yield，注册才真的发生
+			if (result && typeof result.next === "function") result.next()
 			return () => {}
 		},
 		register(options, component) {
@@ -54,17 +57,32 @@ const ctx = {
 			return () => {}
 		},
 	},
+	// 右侧栏 tab 必须先注册「类型」，否则 body 没有宿主
+	get(service) {
+		if (service !== "sidebarRightTabs") return undefined
+		return {
+			register(options) {
+				registeredTabs.push(options)
+				return () => {}
+			},
+		}
+	},
 	effect: (fn) => fn(),
 }
 
 mod.apply(ctx)
 
+assert.equal(registeredTabs.length, 1, "右侧栏 tab 类型应注册一次，实得 " + String(registeredTabs.length))
+assert.equal(registeredTabs[0].id, registeredTabs[0].kind, "tab 类型 id 与 kind 用同一个键，pane.tab 才对得上")
+
 assert.ok(registrations.length >= 3, "M1 至少注册 ticker + 侧栏 tab + 设置卡片三处，实得 " + String(registrations.length))
 
 const names = registrations.map((registration) => registration.options.name)
-for (const expected of ["shell.bottom", "sidebar.right.pane.tab", "settings.section"]) {
+for (const expected of ["conversation.input.dock", "sidebar.right.pane.tab", "settings.section"]) {
 	assert.ok(names.includes(expected), "缺少 " + expected + " 注册: " + names.join(","))
 }
+// shell.bottom 是 single 槽且已被 experimental-inspector 占住，绝不能再往那儿挤
+assert.ok(!names.includes("shell.bottom"), "不该再注册 shell.bottom（single 槽，会被宿主占用）")
 
 // 槽位注册顺序要有先后关系可言（ticker 更靠前），且每个槽位都有唯一 id/key
 for (const registration of registrations) {

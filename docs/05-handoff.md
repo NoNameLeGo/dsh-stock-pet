@@ -12,8 +12,8 @@
 - 仍未落地：**撮合 / 账本 / 盈亏 / 出入金（M2）**、AI 决策（M3）、宠物表演联动（M4）、回测（M5）。
 - ⚠️ 定位：**纯娱乐插件，没有任何真实交易功能**（docs/01 §0、ADR-008）。不接券商 / 支付，
   不发起真实委托，买卖只是虚拟账本里的数字；UI 常驻「模拟盘 · 不构成投资建议」。
-- 插件**还没装进任何 profile**（M0 起就卡在这一步：本机往 `~/.dsh/profiles/` 写文件会被卡住，
-  需要用户点选装法，见「未决项」）。
+- 插件**已装进 desktop profile**（2026-11-29，`link:` 依赖 + junction，见 docs/07）；
+  宿主半侧在真机上全绿，浏览器半侧待重启复验（见「未决项」第 2 条）。
 
 ## 下一步具体做什么（M2 撮合 + 账本）
 
@@ -42,8 +42,12 @@
 
 - [ ] 仓库 remote 未配置（等 GitHub 地址）
 - [x] ~~装进 profile 验收~~ 2026-11-29 装进 desktop 完成（scripts/install-profile.mjs --apply）。
-      宿主侧 6 条路由已在真实实例上验过（见 docs/07 §六）；**三处 UI 待人工确认**：
-      底部 ticker、右侧栏「大肥鱼炒股」页、设置 → 插件 → 模拟炒股卡片。刷新页面后才拉浏览器侧模块
+      宿主侧 6 条路由已在真实实例上验过（见 docs/07 §三「已实测」）：`/ping` `stage=M1-market`、
+      `/snapshot` 6 只全有价、`/session` 三市场 weekend、`/capabilities` pet 在线，config.json 已落盘
+- [ ] **客户端半侧待重启复验**：2026-11-29 用 live Slots Inspector 复查发现三处槽位都没有本插件
+      occupant，根因是 `dsh.client` 写了 `inject: []` 又没 `immediately: true`（浏览器半侧根本不加载）。
+      已补 `immediately`，并顺手修正三处落点（ticker → `conversation.input.dock`；右侧栏必须先
+      `sidebarRightTabs.register` 再注册 `pane.tab`）。**重启 DSH 后**照 docs/03 §a2 复核 occupant
 - [ ] 20 万本金 + 单只仓位 30% 的交互：A 股高价股（茅台一手 ≈15 万）会被拒单。
       可选调整：本金加到 100 万 / 把 maxPositionPct 调到 80% / 接受拒单（ADR-005 倾向「接受拒单」）
 - [ ] 侧栏图标入口（sidebar.panellist）契约待取证，M2 补

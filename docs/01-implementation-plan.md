@@ -52,9 +52,9 @@ dsh-pet 用的是官方浮层槽 shell.overlay（lib/client.js:18611-18617），
 
 | 位置 | 槽位 | 放什么 |
 |---|---|---|
-| 三栏下方横条 | shell.bottom（root single） | 行情 ticker，每只轮播 3 秒 |
-| 左侧栏图标列表 | sidebar.panellist（list） | 入口：鱼图标 + 今日盈亏% |
-| 右侧栏常驻页 | sidebar.right.pane.tab（keyed/session） | 详细面板 |
+| 输入框上方整条 | conversation.input.dock（list / session） | 行情 ticker，每只轮播 3 秒（`shell.bottom` 是 single 且被 experimental-inspector 占着，见 docs/03 §a2） |
+| 左侧栏图标列表 | sidebar.panellist（list） | 入口：鱼图标 + 今日盈亏%（M2 补） |
+| 右侧栏常驻页 | sidebarRightTabs.register 建类型 + sidebar.right.pane.tab（keyed/session） | 详细面板（两步缺一不可） |
 | 设置页 | settings.section + settings.plugins.tab | 配置表单 |
 
 ## 4. 架构

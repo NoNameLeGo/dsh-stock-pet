@@ -116,7 +116,7 @@
 ## 六、验收判据（docs/01 §13 M1）对照
 
 - [x] 东财 feed 落地（含腾讯 / 新浪兜底）
-- [x] ticker 条（shell.bottom，3 秒轮一只）
+- [x] ticker 条（`conversation.input.dock`，3 秒轮一只；`shell.bottom` 是 single 且被 inspector 占着，见 docs/03 §a2）
 - [x] 自选股入口 3 处（底部 ticker / 右侧栏面板 / 设置卡片）；第 4 处 panellist 见上表，M2 补
 - [x] 三市场 20 只真机命中
 - [x] 断网不空白（全部源挂掉时返回占位行情，HTTP 仍 200，UI 显示「—」）

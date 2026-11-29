@@ -69,6 +69,30 @@ SlotMap 用 module augmentation 声明（@deepseek-ai/dsh-client-ui-sidebar/src/
 | shell.bottom | root single（横贯三栏下方） | client-ui-layout/README.md:36,38 |
 | shell.overlay | 浮层（dsh-pet 在用） | — |
 
+### a2) 槽位实证（2026-11-29，live client Slots Inspector 复核）
+
+上表是从 asar 源码读的：**名字都对，但 kind 和占用状态只有真机能回答**。
+装进 desktop profile 后用 `cordis_inspect_query`（client / Slots / listSubTree + `root`）
+逐个查 occupants，三处结论：
+
+| 槽 | 实际 kind | 现场占用 | 用法 |
+|---|---|---|---|
+| settings.section | list | 12 个入口（pet、status-rotator、catppuccin…） | 直接 register：一行导航 + 一张卡片 |
+| shell.bottom | **single** | 已被 experimental-inspector 占住 | ⛔ 不能抢：single 槽注册即替换占用者，会顶掉宿主底部条 |
+| sidebar.right.pane.tab | keyed（按 **tab 类型 id** 派发） | pet 的 dsh-pet-chat、dsh-context、terminal、files… | 只注册 key 没用，必须**先** `ctx.get("sidebarRightTabs").register({ id, kind, priority: "extension", title, guide })` |
+
+于是 M1 的落点改成：
+
+- ticker → `conversation.input.dock`（list / session，输入框上方的整条）；没有这个槽才退到
+  `shell.overlay` + fixed 贴底；
+- 右侧栏 → `sidebarRightTabs.register` + `pane.tab` **两步**（照 dsh-pet 形状抄）；
+- 设置 → `settings.section` 原样可用。
+
+另一个只有真机会暴露的坑：**`dsh.client` 写了 `inject: []` 又没写 `immediately: true` 的插件，
+浏览器半侧根本不会被加载**。现场所有加载成功的客户端半侧，要么 inject 非空
+（pet / dsh-context / catppuccin / meow / dsm-tools），要么 `immediately: true`（status-rotator）。
+我们原来是 `inject: []` + 无 immediately → 宿主半侧全绿，三个槽位一个都没注册。
+
 ### b) 设置面板
 
 - settings.section（list / root）：client-ui-settings/src/client/contract/slots.ts:57
