@@ -323,7 +323,98 @@ const originalFetch = globalThis.fetch
 	assert.deepEqual(body.missing.sort(), ["us:AAPL", "us:NVDA"])
 }
 
+// ---------- 场景六：M2 撮合 / 账本 / 盈亏 / 出入金 ----------
+{
+	globalThis.fetch = fetchAllOk()
+	const stateFile = path.join(tmpHome, "dsh-stock-pet", "state.json")
+	fs.rmSync(stateFile, { force: true })
+	const handler = makeCtx()
+
+	// 档位与面板密度都能改
+	const cfgRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ fillMode: "semi", panelDetail: "B" })), cfgRes)
+	assert.equal(JSON.parse(cfgRes.out.body).config.fillMode, "semi")
+	assert.equal(fs.existsSync(stateFile), false, "只读配置不该凭空写出账本")
+
+	// 1) 买 10 股 NVDA：CNY 账户靠自动换汇（ADR-014）
+	const buyRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/order", JSON.stringify({ symbol: "us:NVDA", side: "buy", qty: 10 })), buyRes)
+	const buy = JSON.parse(buyRes.out.body)
+	assert.equal(buy.ok, true, "买 10 股 NVDA 应成交：" + JSON.stringify(buy.reject ?? ""))
+	assert.equal(buy.event, "filled", "成交要给宠物 filled 事件")
+	assert.equal(buy.fill.qty, 10)
+	assert.equal(buy.fill.currency, "USD")
+	assert.ok(buy.fill.price > buy.fill.refPrice, "买入成交价必须含正向滑点")
+	assert.ok(fs.existsSync(stateFile), "成交后必须落 state.json")
+
+	// 2) 组合：持仓出现、现金变少、NAV 只差费用与滑点
+	const portRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/portfolio"), portRes)
+	const port = JSON.parse(portRes.out.body)
+	assert.equal(port.account.base, "CNY")
+	assert.equal(port.account.positions.length, 1)
+	assert.equal(port.account.positions[0].symbol, "us:NVDA")
+	assert.equal(port.account.positions[0].qty, 10)
+	assert.ok(port.account.cash < 200000, "成交后现金必须变少")
+	assert.ok(Math.abs(port.account.nav - 200000) < 60, "成交瞬间 NAV 只该差个费用与滑点，实际 " + port.account.nav)
+
+	// 3) 入金 5 万：现值涨上去，收益率不许跟着暴涨（docs/01 §7 最容易做错的一处）
+	const cashRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/cash", JSON.stringify({ type: "deposit", amount: 50000 })), cashRes)
+	const deposit = JSON.parse(cashRes.out.body)
+	assert.equal(deposit.ok, true)
+	assert.ok(Math.abs(deposit.account.nav - 250000) < 80, "入金后现值应约 25 万，实际 " + deposit.account.nav)
+	assert.ok(Math.abs(deposit.account.pnlPct) < 0.2, "入金不许把收益率顶成暴涨，实际 " + deposit.account.pnlPct)
+
+	// 4) 流水两条 + 哈希链自检
+	const histRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/history"), histRes)
+	const hist = JSON.parse(histRes.out.body)
+	assert.equal(hist.trades.length, 1)
+	assert.equal(hist.cashflows.length, 1)
+	assert.equal(hist.total, 2)
+	assert.equal(hist.trades[0].kind, "trade")
+	assert.equal(hist.cashflows[0].kind, "cashflow")
+
+	const verifyRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/verify"), verifyRes)
+	assert.equal(JSON.parse(verifyRes.out.body).chain.ok, true, "干净账本必须自校验通过")
+
+	// 5) 拒单是正经结果：A 股 1 股不足一手
+	const lotRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/order", JSON.stringify({ symbol: "sh:600519", side: "buy", qty: 1 })), lotRes)
+	const lot = JSON.parse(lotRes.out.body)
+	assert.equal(lot.ok, false)
+	assert.equal(lot.reject.code, "lot-size")
+	assert.equal(lot.event, "rejected", "拒单要给宠物 rejected 事件")
+	assert.ok(String(lot.reject.message).length > 0, "拒单必须带人话原因")
+
+	// 6) 出金超过现金 -> insufficient-cash
+	const overRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/cash", JSON.stringify({ type: "withdraw", amount: 99999999 })), overRes)
+	assert.equal(JSON.parse(overRes.out.body).reject.code, "insufficient-cash")
+
+	// 7) 重置必须带 confirm
+	const noConfirm = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/reset", JSON.stringify({})), noConfirm)
+	assert.equal(noConfirm.out.status, 400)
+
+	const resetRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/reset", JSON.stringify({ confirm: true })), resetRes)
+	const reset = JSON.parse(resetRes.out.body)
+	assert.equal(reset.ok, true)
+	assert.equal(reset.account.positions.length, 0)
+	assert.ok(Math.abs(reset.account.nav - 200000) < 0.01, "重置后回到本金")
+
+	// 8) 快照要带账本摘要（面板 A 一眼看到总资产）
+	const snapRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/snapshot"), snapRes)
+	const snap = JSON.parse(snapRes.out.body)
+	assert.equal(snap.account.base, "CNY")
+	assert.ok(Math.abs(snap.account.nav - 200000) < 0.01)
+}
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / 不抛异常 / 配置文件只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / 不抛异常 / 只落 DSH_HOME")

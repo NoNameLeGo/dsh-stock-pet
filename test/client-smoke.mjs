@@ -161,4 +161,14 @@ assert.deepEqual(mod.parseSymbolsText(null), [])
 assert.ok(mod.staleLabel(65_000).includes("1min"), "超过一分钟要按分钟说")
 assert.ok(mod.staleLabel(5_000).includes("5s"))
 
-console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分")
+// ---------- M2：账本展示纯函数 ----------
+assert.equal(mod.formatMoney(1234567.891, "CNY"), "¥1,234,567.89", "千分位 + 两位小数")
+assert.equal(mod.formatMoney(-1200, "USD"), "-$1,200.00", "负数符号在币种符号之前")
+assert.equal(mod.formatMoney(0, "HKD"), "HK$0.00")
+assert.equal(mod.formatMoney(null, "CNY"), "—", "没数据要显示破折号")
+assert.equal(mod.formatMoney(12.345, "JPY"), "12.35", "认不出的币种只给数字")
+assert.equal(mod.formatSignedMoney(88.5, "CNY"), "+¥88.50", "盈利带 +")
+assert.equal(mod.formatSignedMoney(-3, "CNY"), "-¥3.00")
+assert.equal(mod.formatSignedMoney(0, "CNY"), "¥0.00", "零不带 +")
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化")

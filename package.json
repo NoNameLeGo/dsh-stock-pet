@@ -30,8 +30,10 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "test": "node test/feed-smoke.mjs && node test/host-smoke.mjs && node test/client-smoke.mjs",
+    "test": "node test/feed-smoke.mjs && node test/matching-smoke.mjs && node test/ledger-smoke.mjs && node test/host-smoke.mjs && node test/client-smoke.mjs",
     "test:feed": "node test/feed-smoke.mjs",
+    "test:matching": "node test/matching-smoke.mjs",
+    "test:ledger": "node test/ledger-smoke.mjs",
     "test:host": "node test/host-smoke.mjs",
     "test:client": "node test/client-smoke.mjs",
     "test:live": "node test/live-quotes.mjs"
