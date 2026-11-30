@@ -3,8 +3,9 @@
 ## 这是什么
 
 DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模拟炒股并实时结算盈亏。
-当前处于 **M1 行情期**：标的归一化 + 三市场行情（东财主 / 腾讯备 / 新浪三）+ 降级链 + 交易时段 +
-底部 ticker + 右侧栏行情面板 + 配置落盘都已落地（记录见 docs/06）；撮合 / 账本 / AI 仍是零行。
+当前处于 **M2 账本期**：M1 行情（docs/06）之外，撮合 + 哈希账本 + 盈亏 + 出入金已落地
+（契约 docs/09、记录 docs/10）：`matching` / `ledger` / `portfolio` / `store` / `fx` +
+6 条新路由 + 面板密度 B。**AI 决策（M3）仍是零行。**
 
 > ⚠️ **纯娱乐插件，没有任何真实交易功能**：不接券商 / 交易所 / 支付渠道，不能下真实委托，
 > 不碰真实资金。所有买卖与盈亏只是插件内 JSON 账本里的虚拟数字。
@@ -68,6 +69,11 @@ DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模�
     lib/config.js      配置默认值 + 校验 + 原子落盘
     lib/paths.js       $DSH_HOME 语义（只此一处拼路径）
     lib/feeds/         行情源：common.js / quote.js / eastmoney.js / tencent.js / sina.js / chain.js
+    lib/fx.js          静态汇率表 + 覆盖（ADR-013）
+    lib/matching.js    撮合：三档 × 三市场 + 14 个拒单码（纯函数）
+    lib/ledger.js      哈希账本：canonicalJson / append / verifyChain（纯函数）
+    lib/portfolio.js   账户演进 / 持仓 / NAV / 四段收益 / TWR / replay（纯函数）
+    lib/store.js       state.json 原子读写 + 容错归一 + 损坏隔离（唯一碰盘的账本代码）
     docs/              设计文档与里程碑记录
     test/              仓库内冒烟测试（不需要 DSH 就能跑；test:live 才出网）
 
@@ -85,7 +91,7 @@ DSH 娱乐向插件：侧栏三市场实时行情 + 让 dsh-pet 的宠物做模�
 - [x] M0 收尾：ADR-009 宠物兜底（能力探测 + 面板内自绘）
 - [x] M1 行情（归一化 + 东财/腾讯/新浪 + 降级链 + 时段 + 配置 + ticker + 面板 + 离线测试；
       真机三源各 20 只全命中，见 docs/06）
-- [ ] M2 撮合 + 账本 + 盈亏
+- [x] M2 撮合 + 账本 + 盈亏 + 出入金（离线全绿；真机复验待重启 DSH，见 docs/05 未决项）
 - [ ] M3 AI 决策
 - [ ] M4 大肥鱼联动
 - [ ] M5 回测快进（后置）

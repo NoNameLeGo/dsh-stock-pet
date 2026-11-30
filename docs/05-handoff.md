@@ -6,28 +6,30 @@
 
 - 项目：DSH 娱乐向插件。侧栏三市场（美股/A股/港股）实时行情 + 让 dsh-pet 的宠物（petId: whale-girl，口头叫「大肥鱼」）
   按预设策略或自然语言 AI 决策做**模拟买卖**，实时结算盈亏。
-- 阶段：**M1 行情已落地**（2026-11-28）。标的归一化 / 东财主源 + 腾讯新浪兜底 / 降级链 / 交易时段 /
-  配置落盘 / 6 条 host 路由 / 底部 ticker + 右侧栏行情面板 + 设置卡片 / 4 个测试脚本，全部就绪。
-  真机三源各 20 只标的全部命中（记录见 docs/06）。
-- 仍未落地：**撮合 / 账本 / 盈亏 / 出入金（M2）**、AI 决策（M3）、宠物表演联动（M4）、回测（M5）。
+- 阶段：**M2 撮合 + 账本已落地**（2026-11-30）。
+  M1：标的归一化 + 东财主 / 腾讯备 / 新浪三 + 降级链 + 交易时段 + 5 种行情条形态（docs/06、docs/08）。
+  M2：`matching` / `ledger` / `portfolio` / `store` / `fx` 五个模块 + 6 条新路由
+  （order / portfolio / history / cash / reset / verify）+ 面板密度 B（账户四段 / 持仓 / 下单 / 流水）
+  + 设置里的撮合档位、本金、汇率。`npm test` 五段全绿（含离线手动链路）。
+- 仍未落地：AI 决策（M3）、宠物表演联动（M4）、净值曲线 / K 线 / 回测（M5）。
 - ⚠️ 定位：**纯娱乐插件，没有任何真实交易功能**（docs/01 §0、ADR-008）。不接券商 / 支付，
   不发起真实委托，买卖只是虚拟账本里的数字；UI 常驻「模拟盘 · 不构成投资建议」。
 - 插件**已装进 desktop profile**（2026-11-29，`link:` 依赖 + junction，见 docs/07）；
   宿主半侧在真机上全绿，浏览器半侧待重启复验（见「未决项」第 2 条）。
 
-## 下一步具体做什么（M2 撮合 + 账本）
+## 下一步具体做什么（M3 AI 决策）
 
-1. `lib/matching.js`：纯函数 `(order, quote, portfolio, rules) -> { filled | rejected, reason, fee }`。
-   三市场规则表按 docs/01 §8（T+1 / 100 股一手 / 涨跌停 / 佣金 / 印花税 / 滑点 / 停牌）。
-   **拒单是正经结果**，不是异常：要能返回原因并触发宠物「被拒」表演。
-2. `lib/portfolio.js` + `lib/ledger.js`：多币种现金、持仓成本、已实现/未实现盈亏、NAV；
-   每笔 Trade / CashFlow 带 `prevHash`，支持重放（回测与实盘共用同一账本格式）。
-3. `lib/store.js`：`$DSH_HOME/dsh-stock-pet/state.json` 原子写（照 `lib/config.js` 的临时文件 + fsync + rename 抄）。
-4. 出入金 `CashFlow` + 收益率要剔除出入金（TWR 或 modified Dietz）——
-   **这是 docs/01 §7 明写「最容易做错的一处」**，先写测试再写实现。
-5. 路由扩 `/order` `/history` `/cash` `/reset`；面板密度 B（持仓明细 + 成交流水）；
-   设置页加撮合档位（simple/semi/real）与本金。
-6. 侧栏图标入口 `sidebar.panellist`（M1 欠的第 4 处入口）：契约本机取证不到，M2 补时先探测再降级。
+> 先读 [docs/09](09-m2-design.md)（M2 契约）与 [docs/10](10-m2-ledger.md)（M2 落地记录）。
+> M3 的产物**必须复用 M2 的撮合与账本**，不许另开一套记账。
+
+1. `lib/intent.js`：intent JSON 的 schema 校验 + 确定性护栏（每轮最多 5 单、单只最大仓位 30%、
+   现金不足裁剪、标的不在自选则忽略、默认禁卖空）。**LLM 只出 intent，撮合记账一行都不碰**（ADR-003）。
+2. `lib/strategies.js`：预设策略（定投 / 动量 / 均值回归 / 梭哈 / 躺平）产出与 LLM **同构**的 intent，零 token。
+3. `lib/decision.js`：模型解析顺序（插件设置 → 免费 provider → 复用会话模型）、每日调用上限、
+   JSON 解析失败重试 1 次后跳过本轮。切会话模型必须弹一次 token 消耗确认。
+4. 路由 `POST /decide`（返回 Decision：comment + view + orders + accepted 结果）；面板密度 E 显示理由气泡。
+5. 面板加「决策」区块（密度 E）：一条一句话看法 + 本轮被采纳/被拒的订单列表。
+6. 侧栏图标入口 `sidebar.panellist`（M1 欠的第 4 处入口）：契约本机取证不到，做时先探测再降级。
 
 ## 必须先读的三份
 
@@ -37,6 +39,8 @@
 | docs/03-dsh-pet-contracts.md | dsh-pet 能调什么、DSH 槽位/服务名、**带文件行号**；避免重复调研 |
 | docs/04-decisions.md | 12 条 ADR，尤其 ADR-001（不改 dsh-pet）、ADR-003（LLM 只出 intent）、ADR-008（零真实交易） |
 | docs/06-m1-market-data.md | M1 落地记录：数据契约、真机实测、ADR-010~012、已知限制 |
+| docs/09-m2-design.md | **M2 契约**：账本形状、撮合规则与拒单码、组合/收益 API、路由契约 |
+| docs/10-m2-ledger.md | M2 落地记录：硬数字、ADR-013/014、已知限制、验收清单 |
 
 ## 未决项
 
@@ -52,7 +56,10 @@
       右侧可收起小面板 / 不显示），设置里切换、立即生效，见 docs/08
 - [ ] 20 万本金 + 单只仓位 30% 的交互：A 股高价股（茅台一手 ≈15 万）会被拒单。
       可选调整：本金加到 100 万 / 把 maxPositionPct 调到 80% / 接受拒单（ADR-005 倾向「接受拒单」）
-- [ ] 侧栏图标入口（sidebar.panellist）契约待取证，M2 补
+- [ ] **宿主半侧 M2 代码需重启 DSH 才生效**：当前运行实例（pid 47392）仍回 `stage=M1-market`，
+      重启后 `/ping` 应变成 `M2-ledger`，再跑一遍 docs/10 §六 的手动链路
+- [ ] `currencyMode: per-market` 只有配置项，设置卡片还没做下拉（默认 single 够用）
+- [ ] 侧栏图标入口（sidebar.panellist）契约待取证，M3 补
 - [ ] 节假日日历不做（ADR 说明见 docs/06 §五）：只判周末与时段
 - [ ] 是否让宠物真的发声（petVoice，默认 false，走 dsh-pet 的 edge-tts）
 - [x] ~~没有 dsh-pet 时宠物怎么办~~ → 定案 **ADR-009**：兜底只画在我们自己的右侧栏面板，
