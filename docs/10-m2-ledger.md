@@ -86,9 +86,41 @@ npm run test:ledger   # 哈希链 / 重放 / 均价 / TWR
 
 ## 七、下一步（M3 AI 决策）
 
-1. `lib/intent.js`：intent JSON 的 schema 校验 + 护栏（每轮最多 5 单、单只 30%、现金不足裁剪、非自选忽略）。
-2. `lib/strategies.js`：预设策略（定投 / 动量 / 均值回归 / 梭哈 / 躺平）产出**与 LLM 同构**的 intent。
+1. `lib/intent.js`：intent JSON 的 schema 校验 + 确定性护栏（每轮最多 5 单、单只最大仓位 30%、
+   现金不足裁剪、标的不在自选则忽略、默认禁卖空）。**LLM 只出 intent，撮合记账一行都不碰**（ADR-003）。
+2. `lib/strategies.js`：预设策略（定投 / 动量 / 均值回归 / 梭哈 / 躺平）产出与 LLM **同构**的 intent，零 token。
 3. `lib/decision.js`：模型解析顺序（插件设置 → 免费 provider → 复用会话模型）、每日调用上限、失败重试 1 次。
    **token 消耗相关默认关**，开启前告知并获同意（docs/05 运行边界 4）。
 4. 路由 `POST /decide`；面板密度 E 显示决策理由气泡。
 5. M3 的产物必须复用 M2 的撮合与账本，不另开一套记账。
+
+## 八、真机验收（2026-12-01 12:45，desktop profile / pid 11276）
+
+装机形态改成 junction 后热重载（docs/11），`/ping` 的 `stage` 从 `M1-market` 变 **`M2-ledger`**，
+再跑 `node test/live-m2.mjs` 打真实进程的 HTTP 路由，**16 项全绿**：
+
+    ✓ ping 通               pid=11276 node=v24.21.0 stage=M2-ledger
+    ✓ stage 是 M2           实际 M2-ledger
+    ✓ /session             us=已收盘 · cn=午间休市 · hk=午间休市
+    ✓ /portfolio 可读        nav=200000.00 cash=200000.00 持仓 0 只
+    ✓ 买入成交                 us:NVDA 10 @ 152.63 USD 费用 1.00 滑点 0.05%
+    ✓ 持仓混进组合               qty=10 均价=152.63 市值(本位)=10983.60
+    ✓ 现金减少                 200000.00 → 189003.71
+    ✓ 净值仍对得上               cash+市值=199987.31 nav=199987.31
+    ✓ 入金 5 万               record=2 现值=249987.31
+    ✓ 入金不吃收益率              -0.01% → -0.01%
+    ✓ 净值涨了入金那么多            200000.00 + 50000 ≈ 249987.31
+    ✓ 流水有成交                trades=1 cashflows=1 total=2
+    ✓ 哈希链自校验               checked=2
+    ✓ A 股 1 股被拒            lot-size
+    ✓ 超额出金被拒             insufficient-cash
+    ✓ 重置要 confirm          status=400 error=need-confirm
+
+几个值得记下的数：
+
+- **换汇链路真机跑通**（ADR-014）：10 股 NVDA × 152.63 USD = 1526.30 USD，本位扣 10996.29 CNY
+  （含 1.00 USD 费用与 0.05% 滑点），市值按 7.1963 折回 10983.60 CNY —— 净值只差费用的口径对得上
+- **入金不吃收益率**：`pnlPct` 从 -0.01% 到 -0.01%，`netDeposit` 从 20 万变 25 万，TWR 口径没被稀释
+- **哈希链**：2 条记录（1 成交 + 1 出入金）自校验 `checked=2 / ok=true`
+- **重载不丢账本**：再热重载一次后 `/portfolio` 仍回 `nav=249987.31`、`us:NVDA×10`，
+  `state.json`（2325 字节）由 `lib/store.js` 读写
