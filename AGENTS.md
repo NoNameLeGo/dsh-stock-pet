@@ -97,6 +97,8 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
     lib/pet.js         宠物表演通道（只走 dsh-pet 的 HTTP 路由；pet id 与动画名都靠探测/读配置）
     docs/              设计文档与里程碑记录
     test/              仓库内冒烟测试（不需要 DSH 就能跑；test:live 才出网）
+    scripts/           开发工具：install-profile.mjs（装进 profile）、patch-*.mjs（历史一次性脚本）、
+                       panel-preview.mjs（面板预览/量尺寸，见 docs/20）
 
 零构建：不另设 src/ 目录；后续的 matching / ledger / portfolio 等模块按 ESM 直接放进 lib/，
 由 lib/index.js 汇总。
@@ -132,6 +134,9 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
       面板自动展开 + 输入框聚焦；离线全绿（docs/17）
 - [x] M5 收尾（docs/19）：AI 入口收口（面板常驻「开 AI」按钮、缺项提示、温度/最大 tokens）、
       回测留档落 state.json（v1→v2 只加字段）、多币种口径开关、面板密度 A–E
+- [x] 右侧窄栏返工（docs/20）：面板根钉字号、行内「名字伸缩 + 数字不缩」、`data-size` 四档、
+      顶端留白改成实测、收起按钮搬进表头（老把手没有 `position:fixed`，会把面板顶下去）；
+      `scripts/panel-preview.mjs` 离线量尺寸/截图，216/260/320 三档横向溢出 0
 - [x] M5 回测快进：`lib/backtest.js`（同一撮合器喂历史日线）+ `lib/feeds/kline.js`（东财 push2his）
       + `POST /backtest` / `GET /backtest` / `GET /kline` + 快照带 `curve`；
       面板密度 C/D/E = 净值折线 / 60 日 K 线缩略图 / 回测卡。零 token、不写盘、跑完自检哈希链；

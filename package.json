@@ -44,6 +44,8 @@
     "test:backtest": "node test/backtest-smoke.mjs",
     "test:host": "node test/host-smoke.mjs",
     "test:client": "node test/client-smoke.mjs",
+    "preview": "node scripts/panel-preview.mjs",
+    "preview:216": "node scripts/panel-preview.mjs --width 216",
     "test:live": "node test/live-quotes.mjs",
     "test:live:m2": "node test/live-m2.mjs",
     "test:live:m5": "node test/live-m5.mjs"
