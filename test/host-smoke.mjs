@@ -1029,7 +1029,100 @@ async function tickAndRead(handler) {
 	assert.equal(added.config.hotBoardEnabled, true, "热门榜默认开着")
 }
 
+// ---------- 场景十二：M6.5「查一下 XXX」——查行情不走模型、不动账本 ----------
+{
+	/** 东财搜索的响应形状（"Anthropic"）。 */
+	const SUGGEST = {
+		QuotationCodeTable: {
+			Data: [
+				{ Code: "ANT", Name: "Anthropic", MktNum: "105", SecurityTypeName: "美股" },
+				{ Code: "ANTW", Name: "Anthropic AI Lab Ecosystem ETF", MktNum: "107", SecurityTypeName: "美股" },
+				{ Code: "0ANT", Name: "ANTHROPIC PBC", MktNum: "155", SecurityTypeName: "英股" },
+			],
+		},
+	}
+	let suggestCalls = 0
+	const baseFetch = fetchAllOk()
+	globalThis.fetch = async (url) => {
+		const text = String(url)
+		if (text.includes("searchapi.eastmoney.com")) {
+			suggestCalls += 1
+			return fakeResponse(JSON.stringify(SUGGEST))
+		}
+		if (!text.includes("push2.eastmoney.com")) throw new Error("unexpected url: " + text)
+		const secids = new URL(text).searchParams.get("secids")?.split(",") ?? []
+		if (!secids.includes("105.ANT")) return baseFetch(url)
+		const rows = secids
+			.map((secid) => (secid === "105.ANT" ? { f13: 105, f12: "ANT", f14: "Anthropic", f2: 106.45, f18: 92, f1: 2, f6: 39030000000 } : FAKE_ROWS[secid]))
+			.filter(Boolean)
+		return fakeResponse(JSON.stringify({ rc: 0, data: { total: rows.length, diff: rows } }))
+	}
+	const handler = makeCtx()
+
+	// 先把配置恢复成正常：两只自选 + 三市场开 + AI 关（上一个场景把自选清空了）
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ watchlist: ["us:NVDA", "sh:600519"], market: { us: true, cn: true, hk: true }, llmMode: "off" })), makeRes())
+
+	const historyTotal = async () => {
+		const res = makeRes()
+		await handler(makeReq("GET", "/dsh-stock-pet/history"), res)
+		return JSON.parse(res.out.body).total
+	}
+
+	// 1) 搜索路由：名字 → symbol，英股挡掉
+	const lookRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/lookup?q=Anthropic"), lookRes)
+	const look = JSON.parse(lookRes.out.body)
+	assert.equal(look.ok, true)
+	assert.equal(look.matches[0].symbol, "us:ANT", "Anthropic 要解析成 us:ANT")
+	assert.ok(!look.matches.some((row) => row.symbol.includes(":0ANT")), "英股不该进候选")
+	assert.equal(look.quotes[0].price, 106.45, "顺带把行情带回来")
+
+	// 2) 「查一下 Anthropic 最近的行情」→ 查行情（AI 关着也行，零 token）
+	const beforeTotal = await historyTotal()
+	const askRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ text: "查一下 Anthropic 最近的行情" })), askRes)
+	const ask = JSON.parse(askRes.out.body)
+	assert.equal(ask.ok, true, "查行情是正经回答，不该回 ai-off")
+	assert.equal(ask.decision.strategyId, "quote-lookup")
+	assert.equal(ask.decision.quote.symbol, "us:ANT")
+	assert.equal(ask.decision.quote.price, 106.45)
+	assert.equal(ask.decision.inWatchlist, false, "不在自选里要如实说，并给「＋」")
+	assert.equal(ask.decision.tokens, 0, "查行情零 token")
+	assert.match(ask.decision.comment, /Anthropic/)
+
+	// 3) 自选里已有的票：直接命中，不必去搜网络
+	suggestCalls = 0
+	const ownRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ text: "600519 多少钱" })), ownRes)
+	const own = JSON.parse(ownRes.out.body)
+	assert.equal(own.decision.quote.symbol, "sh:600519")
+	assert.equal(own.decision.inWatchlist, true)
+	assert.equal(suggestCalls, 0, "自选里能命中就别去搜")
+
+	// 4) 账本一分没动
+	assert.equal(await historyTotal(), beforeTotal, "查行情绝不动账本")
+
+	// 5) 「买一手 NVDA」在 AI 关着时仍然明确回绝 —— 新分流不许把这条带坏
+	const buyRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ text: "买一手 NVDA" })), buyRes)
+	const buy = JSON.parse(buyRes.out.body)
+	assert.equal(buy.ok, false)
+	assert.equal(buy.code, "ai-off", "下单动词 + AI 关闭 = 明确回绝")
+
+	// 6) 搜索挂了：只回一句「查不到」，不抛、不 500
+	globalThis.fetch = async () => {
+		throw new Error("net-down")
+	}
+	const downRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ text: "查一下 ZZZQQQ" })), downRes)
+	assert.equal(downRes.out.status, 200)
+	const down = JSON.parse(downRes.out.body)
+	assert.equal(down.ok, true)
+	assert.match(down.decision.comment, /查不到/)
+}
+
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ M5 K 线与回测（不碰真实账本，留档写进 state.json v2）/ M6 热门榜（过滤 + 缓存 + 降级）/ 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ M5 K 线与回测（不碰真实账本，留档写进 state.json v2）/ M6 热门榜（过滤 + 缓存 + 降级）/ M6.5 「查一下 XXX」分流（查行情零 token、不动账本）/ 不抛异常 / 只落 DSH_HOME")

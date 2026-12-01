@@ -38,6 +38,8 @@ const hostFont = Number(arg("host-font", 15))
 const viewportHeight = Number(arg("height", 900))
 const detail = String(arg("detail", ""))
 const collapsed = Boolean(arg("collapsed", false))
+/** --lookup：把决策卡换成一张「查行情」回来的结果（看 .dsp-look 那一行长什么样）。 */
+const lookupDemo = Boolean(arg("lookup", false))
 const keep = Boolean(arg("keep", false))
 const asJson = Boolean(arg("json", false))
 const outFile = path.join(SCRATCH, String(arg("out", "panel-" + width + ".png")).replace(/^.*[\\/]/, ""))
@@ -108,6 +110,26 @@ const FIXTURE = {
 	llm: { mode: "off", modes: [], hasApiKey: false },
 	trigger: { mode: "manual" },
 	curve: null,
+}
+
+/** 「查一下 XXX」回来的那张决策卡（--lookup 用）。 */
+const LOOKUP_DECISION = {
+	id: "qry-demo",
+	ts: Date.now(),
+	source: "manual",
+	strategyId: "quote-lookup",
+	strategyLabel: "查行情",
+	command: "查一下 Anthropic 最近的行情",
+	model: "builtin",
+	comment: "Anthropic（us:ANT）106.450 +15.86%",
+	view: "不在自选里 · 点「＋」把它加进自选后，宠物才会考虑它 · 成交额 390.3 亿 · 数据源 eastmoney",
+	accepted: [],
+	rejected: [],
+	dropped: [],
+	tokens: 0,
+	quote: { symbol: "us:ANT", name: "Anthropic", price: 106.45, changePct: 15.86, digits: 3 },
+	inWatchlist: false,
+	matches: [],
 }
 
 /** 热门榜样本（真取不到时用；结构与 /hot 的响应一致）。 */
@@ -211,6 +233,7 @@ function buildHtml(snapshot, mock) {
 	config.sidePanelPinned = !collapsed
 	// 注意：mock 里喂给页面的必须是**改过 config 的**那份快照，否则面板宽度永远读配置里的旧值
 	const patched = { ...snapshot, config, strictWidth: width }
+	// 注意：patched 才是喂给页面的那份（下面 mock 里已经换成它）
 	return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>panel preview ${width}</title>
 <style>
@@ -267,7 +290,11 @@ mkdirSync(SCRATCH, { recursive: true })
 copyFileSync(path.join(ROOT, "lib", "client.js"), path.join(SCRATCH, "client.js"))
 copyFileSync(path.join(HERE, "panel-preview-boot.js"), path.join(SCRATCH, "panel-preview-boot.js"))
 const htmlPath = path.join(SCRATCH, "preview-" + width + ".html")
-const html = buildHtml(snapshot, { ...mock, "/dsh-stock-pet/snapshot": { ...snapshot, config: { ...(snapshot.config || {}), panelWidth: width, tickerPlacement: "panel", sidePanelPinned: !collapsed, ...(detail ? { panelDetail: detail } : {}) } } })
+const html = buildHtml(snapshot, { ...mock, "/dsh-stock-pet/snapshot": {
+		...snapshot,
+		config: { ...(snapshot.config || {}), panelWidth: width, tickerPlacement: "panel", sidePanelPinned: !collapsed, ...(detail ? { panelDetail: detail } : {}) },
+		...(lookupDemo ? { decision: LOOKUP_DECISION } : {}),
+	} })
 writeFileSync(htmlPath, html)
 
 const chrome = findChrome()

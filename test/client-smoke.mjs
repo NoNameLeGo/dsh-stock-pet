@@ -349,4 +349,36 @@ assert.equal(collect(settingsTree, { text: "分批止盈" }).length >= 1, true, 
 	assert.ok(fullTree, "自选满了也要能渲染（按钮退化成「满」，不是崩）")
 }
 
-console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 面板窄宽自适应 / M6 热门榜结构 / 重复求值不再炸")
+// ---------- M6.5 「查一下 XXX」：回来的那条行情要能看见、能一键加自选 ----------
+{
+	const lookupDecision = {
+		id: "qry-1",
+		ts: Date.now(),
+		strategyId: "quote-lookup",
+		strategyLabel: "查行情",
+		command: "查一下 Anthropic 最近的行情",
+		comment: "Anthropic（us:ANT）106.450 +15.86%",
+		view: "不在自选里 · 点「＋」把它加进自选后，宠物才会考虑它",
+		accepted: [],
+		rejected: [],
+		dropped: [],
+		tokens: 0,
+		quote: { symbol: "us:ANT", name: "Anthropic", price: 106.45, changePct: 15.86, digits: 3 },
+		inWatchlist: false,
+	}
+	const card = renderTree({
+		type: mod.DecisionCard,
+		props: { decision: lookupDecision, config: { llmMode: "off", strategy: "dca" }, llm: { mode: "off" }, trigger: { id: "manual" } },
+		children: [],
+	})
+	assert.ok(card, "决策卡要能渲染")
+	assert.equal(collect(card, { className: "dsp-look" }).length, 1, "查行情的结果要单独占一行")
+	assert.equal(collect(card, { text: "你说：查一下 Anthropic 最近的行情" }).length, 1, "原话要显示出来")
+	const addButtons = collect(card, { className: "dsp-hot-add" })
+	assert.equal(addButtons.length, 1, "不在自选时给它一颗「＋」")
+	// AI 关着也要有输入框 —— 查行情不花 token，不能连入口都没有
+	const inputCard = renderTree({ type: mod.DecisionCard, props: { decision: null, config: { llmMode: "off" }, llm: { mode: "off" } }, children: [] })
+	assert.equal(collect(inputCard, { className: "dsp-input" }).length >= 1, true, "AI 关着也要能输入（查行情不需要模型）")
+}
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 面板窄宽自适应 / M6 热门榜结构 / M6.5 查行情结果渲染 / 重复求值不再炸")
