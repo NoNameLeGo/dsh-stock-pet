@@ -82,7 +82,7 @@ function makeCtx(services = {}) {
 	assert.equal(routes[0].kind, "prefix", "路由类型应为 prefix")
 	assert.equal(routes[0].path, "/dsh-stock-pet", "路由前缀不对")
 	assert.equal(typeof routes[0].handler, "function", "handler 应为函数")
-	assert.equal(disposers.length, 2, "路由 disposer 与触发层定时器都要挂到 ctx.effect 上")
+	assert.equal(disposers.length, 3, "路由 / 触发层定时器 / 宠物菜单轮询 都要挂到 ctx.effect 上")
 	const handler = routes[0].handler
 	// 测试可以直接打一拍触发层，不用真等 30 秒
 	handler.tickTrigger = async () => {

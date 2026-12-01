@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict"
 
-const { ANIM_CANDIDATES, FALLBACK_PET_ID, animCandidatesFrom, createPetBridge, discoverAnimNames, discoverPetId, stripJsonComments } = await import("../lib/pet.js")
+const { ANIM_CANDIDATES, FALLBACK_PET_ID, MENU_OWNER, animCandidatesFrom, createPetBridge, discoverAnimNames, discoverPetId, stripJsonComments } = await import("../lib/pet.js")
 
 /** 真机上有 dsh-pet 的素材配置时，候选就是它自己的中文动画名；没有就退回英文候选。 */
 const CANDIDATES = discoverAnimNames().length ? discoverAnimNames() : ANIM_CANDIDATES
@@ -165,4 +165,36 @@ console.log("6. announce：有成交才点动画，没成交只说话，什么�
 	assert.equal(calls.length, 0, "什么都不发生就一个字都不发")
 }
 
-console.log("pet-smoke OK：query 带 pet / body 合契约 / 动画试错学习 / 宠物不在就收手 / 三种安静失败")
+console.log("7. 右键菜单：注册 / 查询 / 注销")
+{
+	const calls = makeFetch((route) => {
+		if (route === "/menu/events") return { ok: true, json: { ok: true, events: { 看看炒股: "main", 让它决策: null } } }
+		return { ok: true }
+	})
+	const pet = createPetBridge({ ctx, petId: "main" })
+	await pet.registerMenu(["看看炒股", "让它决策"])
+	const reg = calls[0]
+	assert.equal(reg.route, "/menu/item")
+	assert.equal(reg.body.owner, MENU_OWNER, "owner 用插件名，dsh-pet 按 owner 整体覆盖")
+	assert.deepEqual(reg.body.labels, ["看看炒股", "让它决策"])
+	assert.equal(reg.body.target, "both", "默认两端都显示")
+	assert.equal(new URL(reg.url).searchParams.get("pet"), null, "菜单端点不带 pet 参数")
+
+	const polled = await pet.pollMenu(0)
+	assert.equal(polled.ok, true)
+	assert.deepEqual(polled.events, [{ label: "看看炒股", petId: "main" }], "只回被点过的项（null 是没点）")
+	assert.equal(calls[1].route, "/menu/events")
+	assert.equal(new URL(calls[1].url).searchParams.get("owner"), MENU_OWNER)
+	assert.equal(calls[1].url.includes("wait=0"), true)
+
+	await pet.clearMenu()
+	assert.equal(calls[2].route, "/menu/item")
+	assert.equal(calls[2].url.includes("owner=" + MENU_OWNER), true)
+
+	// 标签超长 / 控制字符：交给 dsh-pet 校验，我们这层只截到 20 项
+	const long = await pet.registerMenu(Array.from({ length: 30 }, (_, i) => "项" + i))
+	assert.equal(long.ok, true)
+	assert.equal(calls[3].body.labels.length, 20, "最多 20 项")
+}
+
+console.log("pet-smoke OK：query 带 pet / body 合契约 / 动画试错学习 / 宠物不在就收手 / 三种安静失败 / 右键菜单注册查询注销")

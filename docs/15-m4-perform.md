@@ -58,6 +58,41 @@ dsh-pet 的动画白名单来自**它自己的素材配置**（`dsh-pet/assets/c
 任何一步失败只降级（返回 `ok:false`），绝不影响账本；最近一次结果放在 `GET /decide` 的 `pet` 字段里，
 面板/排查都能看出「为什么宠物没说话」（`pet-not-displayed` / `network` / `http-404` 一目了然）。
 
+### 5. 右键菜单入口（2026-12-01 补）
+
+宠物的右键菜单是**第三方可注册**的：dsh-pet 提供了三个端点（真机取证，`src/host/menu.ts`）：
+
+    POST   /dsh-pet-7340/menu/item     body { owner, labels: string[], target?: "web"|"desktop"|"both" }
+    GET    /dsh-pet-7340/menu/events?owner=<owner>&wait=<ms≤10000>   → { events: { label: petId|null } }
+    DELETE /dsh-pet-7340/menu/item?owner=<owner>
+
+语义要点：**owner 级整体覆盖**（每次给完整列表，不留僵尸项）、**查询即清空**（一个 owner 只能有一个消费者）、
+点击是闩锁不是队列（连点两次只看到一次）、owner 最多 32 个、每 owner 最多 20 项、label ≤ 32 字。
+
+所以本插件注册了两项（`owner = "dsh-stock-pet"`）：
+
+| 菜单项 | 点它发生什么 |
+|---|---|
+| 看看炒股 | 宠物报一句账户概览：「现值 20.0 万，+0.00%，持仓 0 只」 |
+| 让它决策 | 立刻跑一轮决策（等于面板上那个按钮），成交后照常表演 |
+
+实现细节：
+
+- 每 5 秒 `GET /menu/events` 一次（`wait=0` 短轮询，不挂长连接）；注册放在同一拍里做，
+  失败了下一拍重试 —— dsh-pet 可能比我们晚加载
+- 拿到点击后按 label 分流；异常只记 warn，绝不把轮询带崩
+- 插件卸载 / 热重载时 `clearMenu()` 把自己的菜单项注销（菜单是内存态，不清会留僵尸项）
+
+真机验收：
+
+    state.sections.menu.items = [
+      { owner: "dsh-pet-baifan",  label: "吃白饭",   target: "web"  },
+      { owner: "dsh-stock-pet",   label: "看看炒股", target: "both" },
+      { owner: "dsh-stock-pet",   label: "让它决策", target: "both" } ]
+
+点「看看炒股」→ 5 秒内宠物说「现值 20.0 万，+0.00%，持仓 0 只」；
+点「让它决策」→ 跑一轮定投（成交 4 笔）+ 宠物说台词 + 点「点击回应-开心跃动」。
+
 ## 二、止盈止损（lib/risk.js）
 
 **风控先于策略与模型**：不管这一轮是谁在拿主意，先看有没有该止盈止损的。
