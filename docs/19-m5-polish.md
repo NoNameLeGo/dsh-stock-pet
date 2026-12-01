@@ -147,4 +147,8 @@ M5 刚落地时回测结果只活在宿主内存里，重启就没了 —— 那
    已并入 `off`；`ENUMS.llmMode` 只有 `off / session / provider / custom`，手写 `preset` 会被
    `toEnum` 回落成 `off` 并记一条 warning。注释已改成四档并注明别再搬回来。
 
+3. **本金那一格补上出路**：`initialCash` 只在开户与 `/reset` 时写（docs/09 §65），改设置对已经跑起来的
+   账户无效 —— 账本对账的硬要求，但用户只会觉得「改不动、除非重置」。现在格子下面直说：要加钱 / 抽钱
+   用面板「模拟盘账户」的「入金 / 出金」，历史保留；想从新本金重来才用重置。
+
 验证：`node --check lib/client.js` + `pnpm test` 全绿（client-smoke 的设置页渲染断言覆盖到这张卡）。
