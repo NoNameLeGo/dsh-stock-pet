@@ -14,7 +14,9 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 > 休市不跑、默认不自动调模型）；M4 后半截让大肥鱼真的说话（说出台词 + 点庆祝动画，id 与动画名都自动发现）
 > 并支持止盈止损（风控先于策略，账本记 take-profit / stop-loss）；
 > M4 收尾补上两个**卖出型**预设策略：目标仓位再平衡（卖超配、补低配）与分批止盈
-> （浮盈每涨一档卸一层，已卸档位从账本数），见 [docs/16](docs/16-m4-rebalance.md)。
+> （浮盈每涨一档卸一层，已卸档位从账本数），见 [docs/16](docs/16-m4-rebalance.md)；
+> 宠物右键菜单再加一项「说一句就下单」：说人话就让模型把它翻译成委托（AI 没开就明确回绝、
+> 一分账不动），见 [docs/17](docs/17-menu-command.md)。
 > 契约见 [docs/12](docs/12-m3-decision.md) 与 [docs/13](docs/13-llm-decision.md)，
 > M2 见 [docs/09](docs/09-m2-design.md)、[docs/10](docs/10-m2-ledger.md)。
 
@@ -58,6 +60,7 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 | docs/14-trigger.md | **M4 触发层**：手动 / 定时 / 开收盘 / 波动，休市不跑与防偷跑 token |
 | docs/15-m4-perform.md | **M4 表演与风控**：让大肥鱼说出台词 + 点动画、止盈止损 |
 | docs/16-m4-rebalance.md | **M4 收尾（策略）**：目标仓位再平衡 / 分批止盈、卖出回笼现金、配置与测试 |
+| docs/17-menu-command.md | **自然语言下单**：右键菜单「说一句就下单」、`/decide { text }`、AI 没开怎么回绝 |
 
 ## 仓库位置
 

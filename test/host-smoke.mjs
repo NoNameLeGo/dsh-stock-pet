@@ -739,7 +739,98 @@ async function tickAndRead(handler) {
 	assert.equal(JSON.parse(verifyRebal.out.body).chain.ok, true, "新增的卖出路径照样在哈希链上")
 }
 
+// ---------- 场景十：M4 收尾 —— 右键菜单「说一句就下单」（自然语言）----------
+{
+	globalThis.fetch = fetchAllOk()
+	// 假模型：把「买点苹果」翻译成一条买单
+	const handler = makeCtx({
+		llm: {
+			async listProviders() {
+				return []
+			},
+			async listModels() {
+				return []
+			},
+			async *stream() {
+				yield {
+					type: "text-delta",
+					index: 0,
+					text: '{"comment":"行，听你的","view":"苹果稳一点","orders":[{"symbol":"us:AAPL","side":"buy","notional":3000,"reason":"你说买点苹果"}]}',
+				}
+				yield { type: "finish", reason: { kind: "stop" } }
+			},
+		},
+		agentDefaultModel: { currentSelection: () => ({ provider: "p", model: "m" }) },
+	})
+
+	// 1) 没开 AI 时说话：明确回绝，**一分账都不动**（绝不拿预设策略替他下单）
+	await handler(
+		makeReq(
+			"POST",
+			"/dsh-stock-pet/config",
+			// 前面的场景把自选砍到 3 只了，这里补回来（苹果得在自选里才能被护栏放行）
+			JSON.stringify({
+				llmMode: "off",
+				strategy: "rebalance",
+				stopLossPct: 0,
+				takeProfitPct: 0,
+				watchlist: ["us:NVDA", "us:AAPL", "sh:600519", "hk:00700"],
+				market: { us: true, cn: true, hk: true },
+			}),
+		),
+		makeRes(),
+	)
+	const beforeRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/portfolio"), beforeRes)
+	const before = JSON.parse(beforeRes.out.body)
+	const offRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ text: "把 NVDA 卖了" })), offRes)
+	const off = JSON.parse(offRes.out.body)
+	assert.equal(off.ok, false)
+	assert.equal(off.code, "ai-off", "AI 没开就说听不懂，而不是偷偷用预设策略")
+	assert.match(off.message, /没开|不启用/)
+	const afterRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/portfolio"), afterRes)
+	assert.ok(Math.abs(JSON.parse(afterRes.out.body).account.nav - before.account.nav) < 0.01, "回绝时账本一分不动")
+
+	// 2) 开了 AI：一句话 → 委托 → 护栏 → 撮合 → 账本，一条路走通
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ llmMode: "session" })), makeRes())
+	const sayRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ text: "买点苹果" })), sayRes)
+	const say = JSON.parse(sayRes.out.body)
+	assert.equal(say.ok, true)
+	assert.equal(say.decision.strategyId, "llm-command", "这一档有自己的 strategyId")
+	assert.equal(say.decision.command, "买点苹果", "原话要存进决策记录")
+	assert.equal(say.decision.comment, "行，听你的", "台词来自模型")
+	assert.equal(say.decision.intents[0].symbol, "us:AAPL", "模型给的委托原样进护栏")
+	assert.equal(say.decision.dropped.length, 0, "这单不该被护栏丢掉：" + JSON.stringify(say.decision.dropped))
+	assert.ok(say.decision.accepted.some((row) => row.symbol === "us:AAPL"), "该真的买进苹果")
+
+	const commandHistory = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/history?limit=80"), commandHistory)
+	assert.ok(
+		JSON.parse(commandHistory.out.body).trades.some((row) => row.strategyId === "llm-command"),
+		"账本要记住这笔是「听懂你说的」下的",
+	)
+
+	// 3) 空话：等于普通那一轮（让它自己决定），不是「听不懂」
+	const blankRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ text: "   " })), blankRes)
+	const blank = JSON.parse(blankRes.out.body)
+	assert.equal(blank.decision.strategyId, "llm", "空话退回普通 AI 决策")
+
+	// 4) 菜单的「等你说话」信号：没人点就是 null，字段本身要在
+	const decideRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/decide"), decideRes)
+	const decideInfo = JSON.parse(decideRes.out.body)
+	assert.equal(decideInfo.pendingPrompt, null, "没人点菜单时没有待办")
+	assert.deepEqual(decideInfo.menuLabels, ["看看炒股", "让它决策", "说一句就下单"], "菜单三项要下发给面板")
+	const snapPending = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/snapshot"), snapPending)
+	assert.equal(JSON.parse(snapPending.out.body).pendingPrompt, null, "快照里也要带这个字段")
+}
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ 不抛异常 / 只落 DSH_HOME")

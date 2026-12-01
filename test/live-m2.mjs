@@ -53,7 +53,7 @@ if (!ping.json || !ping.json.ok) {
 }
 check("ping 通", true, "pid=" + ping.json.pid + " node=" + ping.json.node + " stage=" + ping.json.stage)
 // 认得的阶段：M2 账本 / M3 决策。M1-market 说明 profile 里跑的还是旧代码（docs/11 §四）
-const KNOWN_STAGES = ["M2-ledger", "M3-decide", "M3.5-llm", "M4-trigger", "M4-rebalance"]
+const KNOWN_STAGES = ["M2-ledger", "M3-decide", "M3.5-llm", "M4-trigger", "M4-rebalance", "M4-command"]
 check(
 	"stage 不是旧代码",
 	KNOWN_STAGES.includes(ping.json.stage),

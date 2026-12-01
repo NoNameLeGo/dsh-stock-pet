@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict"
 
-const { SYSTEM_PROMPT, buildPrompt, extractJsonObject, parseDecision, stripFence } = await import("../lib/llm-decision.js")
+const { COMMAND_SYSTEM_PROMPT, SYSTEM_PROMPT, buildPrompt, extractJsonObject, parseDecision, stripFence } = await import("../lib/llm-decision.js")
 const { LLM_MODE_IDS, LLM_MODES, createLlmBridge, normalizeUsage } = await import("../lib/llm.js")
 
 console.log("1. 解析：模型输出必须能被抠成 JSON")
@@ -101,6 +101,25 @@ console.log("3. 提示词：盘面、账户、约束都要喂给模型")
 
 	assert.match(SYSTEM_PROMPT, /只输出一个 JSON/, "系统提示必须强调只出 JSON")
 	assert.match(SYSTEM_PROMPT, /不许卖空|只能买/)
+}
+
+console.log("3b. 玩家自己开口：原话进提示词，系统提示允许卖、看不懂要反问")
+{
+	const prompt = buildPrompt({
+		config: { maxOrdersPerRound: 3, maxPositionPct: 20 },
+		account: { base: "CNY", nav: 100000, cash: 50000, positions: [{ symbol: "us:NVDA", qty: 10, avgCost: 150, currency: "USD" }] },
+		quotes: [{ symbol: "us:NVDA", price: 160, changePct: 1, currency: "USD" }],
+		command: "把 NVDA 卖掉一半",
+	})
+	assert.match(prompt, /【玩家刚才说】把 NVDA 卖掉一半/, "原话要原样喂给模型")
+	assert.match(prompt, /卖出不得超过持仓数量/, "约束里要写明卖出上限")
+	assert.match(prompt, /听不清/, "要明确告诉模型：听不清就问，别瞎猜")
+	assert.match(COMMAND_SYSTEM_PROMPT, /已经持有的数量/, "这一档允许卖（限持仓）")
+	assert.match(COMMAND_SYSTEM_PROMPT, /只输出一个 JSON/)
+	assert.match(COMMAND_SYSTEM_PROMPT, /反问|留空/, "看不懂必须反问并且一单不下")
+
+	const plain = buildPrompt({ config: {}, account: {}, quotes: [] })
+	assert.doesNotMatch(plain, /玩家刚才说/, "没开口的时候不许出现这一段")
 }
 
 console.log("4. usage 归一：两种方言都吃")
