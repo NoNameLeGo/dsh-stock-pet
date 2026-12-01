@@ -26,6 +26,9 @@
   面板密度 C/D 终于有内容（净值折线 / 60 日 K 线缩略图），密度 E 多一块「回测快进」卡。
   回测**不调模型（零 token）、不写盘、不动真实账本**，跑完自检哈希链。
   离线十三段全绿（新增 kline / backtest 两段），真机 `test/live-m5.mjs` 17 项全绿。
+- **M5 收尾（docs/19）**：AI 入口收口（面板常驻「开 AI」按钮、选完就说还缺什么、温度/最大 tokens 可调；
+  **默认仍是 off，零 key 零 token**）、回测留档落 `state.json`（v1→v2 只加字段）、
+  多币种口径做成开关（枚举收窄成 single / per-market）、面板密度选择器补到 A–E。
 - ⚠️ 定位：**纯娱乐插件，没有任何真实交易功能**（docs/01 §0、ADR-008）。不接券商 / 支付，
   不发起真实委托，买卖只是虚拟账本里的数字；UI 常驻「模拟盘 · 不构成投资建议」。
 - 插件**已装进 desktop profile**（junction 同源，`--apply`；docs/07）。
@@ -60,6 +63,7 @@
 | docs/16-m4-rebalance.md | **M4 收尾（策略）**：再平衡 / 分批止盈两个卖出型策略、卖出回笼现金、配置与测试 |
 | docs/17-menu-command.md | **自然语言下单**：右键菜单「说一句就下单」怎么落地、AI 没开时怎么回绝 |
 | docs/18-m5-backtest.md | **M5 回测**：日线契约（字段顺序坑）、不偷看未来的三条保证、指标口径、路由与密度 C/D/E |
+| docs/19-m5-polish.md | **M5 收尾**：AI 接没接怎么判定、入口盘点表、回测留档（state v2）、多币种口径与密度 A–E |
 
 ## 未决项
 
@@ -85,9 +89,10 @@
       休市不跑、1 分钟去重、`autoLlmAck` 防偷跑 token
 - [x] ~~回测 / 净值曲线 / K 线~~ → M5 做完（docs/18）：`lib/backtest.js` + `lib/feeds/kline.js` +
       `POST /backtest` / `GET /kline` + 面板密度 C/D/E。回测零 token、不写盘、跑完自检哈希链
-- [ ] **回测结果不进 `state.json`**：现在只在宿主内存里（重启即清、刷新靠 `GET /backtest`）。
-      要留档得开一段 schema 迁移，顺便能做「同策略隔周再跑一次」的对比
-- [ ] `currencyMode: per-market` 只有配置项，设置卡片还没做下拉（默认 single 够用）
+- [x] ~~回测结果不进 `state.json`~~ → M5 收尾做完（docs/19）：v2 加 `backtests` 环形 12 条，
+      只存摘要与指标（不存曲线），v1 老文件照常读。剩下「留档看不出当时的策略参数」记在 docs/19 §七
+- [x] ~~`currencyMode: per-market` 只有配置项~~ → 设置卡补了「多币种口径」单选，
+      枚举同时收窄成 single / per-market（notional / usd 没有任何 code path，M5 收尾删掉）
 - [ ] 侧栏图标入口（sidebar.panellist）契约待取证（M4 没做成，顺延到 M5 之后）
 - [ ] 节假日日历不做（ADR 说明见 docs/06 §五）：只判周末与时段
 - [ ] 是否让宠物真的发声（petVoice，默认 false，走 dsh-pet 的 edge-tts）

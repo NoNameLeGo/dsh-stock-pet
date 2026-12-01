@@ -48,8 +48,15 @@
   },
   ledger: { seq: 0, lastHash: "", trades: [], cashflows: [] },
   navHistory: [ { ts, nav, cash, marketValue, base } ],   // 环形，最多 2000 点
+  // v1 之后追加的字段（都是「只加不改」，老文件照常读）：
+  decisions: [ ... ],                                    // M3：最近 20 轮决策（不进哈希）
+  llmUsage: { date, calls, tokens },                     // M3.5：AI 每日用量（按本地日期归零）
+  backtests: [ { at, strategyId, days, startDate, endDate, trades, chainOk, metrics } ],  // M5：环形 12 条
 }
 ```
+
+> 版本史：`v1`（M2 建账）→ `v2`（M5 收尾加 `backtests`）。加字段不算破坏性变更，
+> `sanitizeState` 的默认值就是迁移；破坏性变更才需要写迁移分支。
 
 约束：
 
