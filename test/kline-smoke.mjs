@@ -107,6 +107,24 @@ console.log("5. 缓存：第二次读不打网络，超时后重取，关掉缓�
 	assert.equal(reader.inspect().cached, 0)
 }
 
+console.log("5b. 缓存窗口不够长时要重抓（面板 60 天后回测要 250 天，不能拿 60 根充数）")
+{
+	let calls = 0
+	const fake = async (symbol, { days }) => {
+		calls += 1
+		return { ok: true, symbol, name: symbol, bars: Array.from({ length: days }, (_, i) => ({ date: "2026-01-01", ts: i, open: 1, close: 2, high: 3, low: 1 })), source: "fake" }
+	}
+	const reader = createKlineReader({ ttlMs: 60000, fetchImpl: fake })
+	await reader.get("us:NVDA", { days: 60 })
+	assert.equal(calls, 1)
+	const longer = await reader.get("us:NVDA", { days: 250 })
+	assert.equal(calls, 2, "缓存里只有 120 根，要 250 根必须重抓")
+	assert.equal(longer.bars.length, 250, "重抓后要够数")
+	const shorter = await reader.get("us:NVDA", { days: 30 })
+	assert.equal(calls, 2, "要更短的窗口，缓存够用就不该再出网")
+	assert.equal(shorter.bars.length, 30)
+}
+
 console.log("6. 网络挂了：返回空 bars + error，绝不抛（硬约束 6）")
 {
 	const reader = createKlineReader({ fetchImpl: async () => { throw new Error("net-down") } })
@@ -147,4 +165,4 @@ console.log("8. 常量：默认 TTL 10 分钟，最多留 400 根")
 	assert.equal(MAX_BARS, 400)
 }
 
-console.log("\n✅ 历史日线冒烟：8 段全绿")
+console.log("\n✅ 历史日线冒烟：9 段全绿")
