@@ -133,3 +133,18 @@ M5 刚落地时回测结果只活在宿主内存里，重启就没了 —— 那
 - 留档是**同一次策略参数**的快照；改了 `dcaNotional` 之类的配置再跑，留档里看不出来当时用的什么参数（要补得给 entry 加 `configDigest`）。
 - AI 侧还差：**切到 session/provider 时的「将消耗 token」确认弹窗**（docs/13 的未决项，现在是「默认关 + 每日上限」等效兜底）。
 - 侧栏图标入口 `sidebar.panellist` 仍未取证：本机 DSH 安装态是 `app.asar` 归档，`ops_glob`/`grep` 进不去，得等有源码 checkout 或宿主文档。
+
+## 九、补丁（2026-12-01）：策略卡口径 + 一条过期注释
+
+起因：有人问「决策策略和 AI 自动触发是两条线吗，同时存在吗」。答案是**配置同时存在、运行时互斥**
+（`runDecision` 里 `resolvedMode === "off"` 那个分岔），但设置页看不出来 —— AI 开着且没勾
+「只让它说」时，预设策略**完全不参与下单**，可策略卡和平时长得一模一样，改完以为生效了。
+
+1. **策略卡写出自己的生效范围**：AI 在拿主意时卡片副标题变成「AI 在拿主意，这一卡不参与下单」，
+   并在卡尾补一句口径（含「回测仍按它跑」—— 回测不经过 `runDecision`，永远用策略，别让人误会）。
+   默认 `off` 的人看不到这条提示。
+2. **删掉 `lib/config.js` 里过期的 `preset` 档注释**：M3.5 设想过「预设策略」独立一档，没落地、
+   已并入 `off`；`ENUMS.llmMode` 只有 `off / session / provider / custom`，手写 `preset` 会被
+   `toEnum` 回落成 `off` 并记一条 warning。注释已改成四档并注明别再搬回来。
+
+验证：`node --check lib/client.js` + `pnpm test` 全绿（client-smoke 的设置页渲染断言覆盖到这张卡）。
