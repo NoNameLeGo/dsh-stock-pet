@@ -245,4 +245,53 @@ assert.equal(typeof mod.klineGeometry, "function", "客户端应导出 klineGeom
 	assert.deepEqual(mod.klineGeometry([{ close: 0, high: 0, low: 0 }]), [], "停牌（全是 0）的 bar 要丢掉")
 }
 
-console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 重复求值不再炸")
+
+// ---------- 设置页：分组卡片（照 dsh-pet 那套：一组一张卡 + 标签在控件上方） ----------
+// 假 React 的 createElement 只存 type，不会执行函数组件，所以这里写个迷你渲染器：
+// 递归调用函数组件、把 props.children 补上，直到只剩下宿主标签与文本。
+function renderTree(node) {
+	if (node === null || node === undefined || typeof node === "boolean") return null
+	if (typeof node === "string" || typeof node === "number") return String(node)
+	if (Array.isArray(node)) return node.map(renderTree)
+	if (typeof node.type === "function") {
+		const children = node.children ?? []
+		const props = children.length
+			? { ...node.props, children: children.length === 1 ? children[0] : children }
+			: node.props ?? {}
+		return renderTree(node.type(props))
+	}
+	return { tag: node.type, props: node.props ?? {}, children: (node.children ?? []).map(renderTree) }
+}
+function collect(tree, test, out = []) {
+	if (tree === null || tree === undefined) return out
+	if (typeof tree === "string") {
+		if (test.text && tree.includes(test.text)) out.push({ kind: "text", value: tree })
+		return out
+	}
+	if (Array.isArray(tree)) {
+		for (const node of tree) collect(node, test, out)
+		return out
+	}
+	if (test.className && String(tree.props?.className ?? "").includes(test.className)) out.push({ kind: "class", value: tree.props.className })
+	for (const child of tree.children) collect(child, test, out)
+	return out
+}
+
+const settingsSection = registrations.find((row) => row.options.name === "settings.section")
+assert.ok(settingsSection, "应当注册 settings.section")
+const settingsTree = renderTree(settingsSection.component({}))
+assert.ok(settingsTree, "设置页要能渲染出树")
+
+for (const title of ["自选与行情", "面板与显示", "模拟盘账户", "风控", "决策策略", "自动触发", "AI 决策", "宠物与回测", "重置账本"]) {
+	assert.equal(collect(settingsTree, { text: title }).length >= 1, true, "设置页应有分组「" + title + "」")
+}
+assert.equal(collect(settingsTree, { className: "dsp-setcard" }).length >= 9, true, "每组一张卡")
+assert.equal(collect(settingsTree, { className: "dsp-savebar" }).length, 1, "保存条应当只有一个（跟随滚动）")
+assert.equal(collect(settingsTree, { className: "dsp-help" }).length >= 10, true, "字段说明要走问号气泡，至少十几个")
+// 老的长列表分隔线不该再出现（分组卡替换掉了它）
+assert.equal(collect(settingsTree, { className: "dsp-sectitle" }).length, 0, "旧的 SectionTitle 分隔线应已移除")
+// 密度五档、策略七档都要能选到（配置里有、界面上没有 = 白给）
+assert.equal(collect(settingsTree, { text: "E：+ 回测快进" }).length, 1, "面板密度要到 E")
+assert.equal(collect(settingsTree, { text: "分批止盈" }).length >= 1, true, "七个策略都要列出来")
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 重复求值不再炸")
