@@ -1,8 +1,8 @@
 # 07 · 装进 profile 验收（M1）
 
-> 用途：把 M1 的界面真的挂到 desktop profile 上看一眼。
-> 装完**必须重启 DSH** —— 插件在启动时加载，热插拔没有捷径。
-> 重启会断开当前会话页面，历史消息与文件都在，不影响。
+> 用途：把界面真的挂到 desktop profile 上看一眼。
+> ⚠️ 2026-12-01 更新：**装完不用重启 DSH**，用插件开关热重载 + 刷新页面即可，
+> 完整回路见 **docs/11-dev-loop.md**。重启仍是最钝的兜底（会断页面，历史消息与文件都在）。
 
 ## 一、为什么是这条路
 
@@ -31,18 +31,21 @@ profile 的 `package.json` 要同时对齐三处，漏一处就是「装上了�
     # 4) 把包materialize 成 profile 里的实体目录（改完代码要重跑这一档）
     node scripts/install-profile.mjs --copy     # 同 --sync
 
-### 为什么还要 --copy（junction 不够）
+### 为什么曾经加过 --copy（2026-12-01 已纠正）
 
-2026-11-29 实测：`link:` + junction 的装法**宿主半侧完全正常**（6 条路由全通），
-但浏览器半侧一个槽位都没注册。对比同一个 profile 里已经加载成功的那批插件
-（dsh-pet / status-rotator / meow-cachebilling / dsh-context / dsh-market / dsh-mem）：
-**它们全是 node_modules 里的实体目录**，而当时 node_modules 里仅有的两个
-symlink 就是本插件和一个目标已被删除的 `eac-design-world`。
+2026-11-29 观察到：`link:` + junction 的装法**宿主半侧完全正常**（6 条路由全通），
+但浏览器半侧一个槽位都没注册。当时对比同一个 profile 里加载成功的插件
+（dsh-pet / status-rotator / meow-cachebilling / dsh-context / dsh-market / dsh-mem）
+发现它们全是实体目录，于是推测「DSH 发客户端模块时只认 profile 内的真实路径」，
+加了 `--copy` 这一档把包 materialize 成实体副本。
 
-推测 DSH 把客户端模块当静态资源发给页面时只认 profile 内的真实路径，
-junction 解析到 profile 之外的仓库目录会被拒。`--copy` 就是把这个假设做成一次实验：
-不再建 junction，直接把 `files` 白名单（package.json / lib / cordis.patch.yml / README.md）
-复制成实体目录。**代价**是改完代码必须 `--sync` 一次（不再自动跟随仓库）。
+**这个推测是错的。** 真因是模块导出形状不全（缺 `isPlugin` / `inject`，docs/03 §a3）；
+补上之后 junction 完全够用。2026-12-01 用「改仓库 `lib/client.js` 插探针 → 重载插件 →
+取 `plugins/??dsh-stock-pet/client.js&rev=<新 rev>`」复测：取回来的就是带探针的仓库版本，
+证明 junction 直通仓库（证据见 docs/11 §二）。
+
+所以现在：**junction 是正路**（`--apply`，改代码不用同步），`--copy` 只留作对照兜底 ——
+万一哪天客户端半侧又从 junction 里加载不到，切回去能立刻分清「路径问题」还是「代码问题」。
 
 ## 三、验收信号（M1）
 
@@ -106,8 +109,19 @@ junction 解析到 profile 之外的仓库目录会被拒。`--copy` 就是把�
 
 > 装完第一次打开页面需要**刷新一次**（浏览器侧模块是页面加载时拉取的）。
 
-### 后续迭代的代价
+### 后续迭代的代价（2026-12-01 实测修订）
 
-- 改 `lib/client.js` → 刷新页面即可
-- 改 `lib/index.js` 等宿主侧代码 → 需要插件重载（改 profile package.json 会触发 cordis 热加载；
-  实在不生效就重启 DSH）
+- 改 `lib/client.js` → **重载插件 + 刷新页面**
+- 改 `lib/index.js` 等宿主侧代码 → **重载插件**（插件开关关→开，约 2 秒），刷新不是必须
+- 只改内容不改代码（配置、自选股）→ 下一轮拉取自动跟随，不用重载
+- 细则、证据与排查顺序：**docs/11-dev-loop.md**
+
+### 2026-12-01 补充实测
+
+| 项 | 结果 |
+|---|---|
+| 装法 | junction（`--apply`），仓库即产物，改完不用 `--sync` |
+| 热重载 | 关→开 `include:dsh-stock-pet`，`/ping` 的 `stage` 从 `M1-market` 变 `M2-ledger`，`feed.cached` 回 0 |
+| 客户端 bundle | 重载后 rev 变化，且取回内容与仓库一致（junction 直通，探针实验） |
+| 账本跨重载 | 重载后 `/portfolio` 仍是 `nav=249987.31`、`us:NVDA×10`，`state.json` 由插件读写 |
+| M2 手动链路 | `node test/live-m2.mjs` 16 项全绿（见 docs/10 §八） |
