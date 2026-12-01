@@ -646,7 +646,48 @@ async function tickAndRead(handler) {
 	assert.equal(bad.usage.calls, usageBefore + 2, "失败了也照样记用量（钱已经花了）")
 }
 
+// ---------- 场景八：M4 止盈止损（风控先于策略，卖单照样走账本）----------
+{
+	globalThis.fetch = fetchAllOk()
+	const handler = makeCtx()
+
+	// 先看一眼手上有啥（前面的场景已经买过）
+	const beforeRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/portfolio"), beforeRes)
+	const before = JSON.parse(beforeRes.out.body)
+	assert.ok(before.account.positions.length >= 1, "前面的场景应当留下持仓")
+
+	// 止损阈值调到 0.01%：刚才买在滑点上方，浮亏必然超过这条线 → 应该全清
+	const cfgRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ stopLossPct: 0.01, takeProfitPct: 0, llmMode: "off", strategy: "idle" })), cfgRes)
+	assert.equal(JSON.parse(cfgRes.out.body).ok, true)
+
+	const runRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({})), runRes)
+	const run = JSON.parse(runRes.out.body)
+	assert.equal(run.ok, true)
+	assert.equal(run.decision.strategyId, "idle", "这轮策略是躺平，只该有风控卖单")
+	assert.match(run.decision.comment, /止盈止损动了/, "风控动手时台词要换成风控自己的，别念策略那句")
+	assert.ok(run.decision.accepted.length >= 1, "止损应当真的卖出")
+	assert.ok(run.decision.accepted.every((row) => row.side === "sell"), "风控只出卖单")
+	assert.equal(run.decision.intents.every((row) => row.side === "sell"), true)
+
+	const afterRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/portfolio"), afterRes)
+	const after = JSON.parse(afterRes.out.body)
+	assert.equal(after.account.positions.length, 0, "止损后应当空仓")
+
+	const historyRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/history?limit=50"), historyRes)
+	const history = JSON.parse(historyRes.out.body)
+	assert.ok(history.trades.some((row) => row.strategyId === "stop-loss"), "账本要记住这是止损单")
+
+	const verifyRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/verify"), verifyRes)
+	assert.equal(JSON.parse(verifyRes.out.body).chain.ok, true, "卖单也走同一条哈希链")
+}
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / 不抛异常 / 只落 DSH_HOME")
