@@ -16,7 +16,7 @@ const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-stock-pet-test-"))
 process.env.DSH_HOME = tmpHome
 
 const { apply, inject, name, STAGE, DISCLAIMER } = await import("../lib/index.js")
-const { configPath } = await import("../lib/paths.js")
+const { configPath, statePath } = await import("../lib/paths.js")
 
 /** 最小 res 替身：记录 status / headers / body。 */
 function makeRes() {
@@ -916,6 +916,28 @@ async function tickAndRead(handler) {
 	assert.equal(last.last.days, 30)
 	assert.ok(last.kline.cached >= 1, "日线缓存要能自检")
 
+	// 4b) 留档（state.json v2）：每跑一次多一条，且真的落到盘上
+	assert.equal(Array.isArray(last.history), true, "GET /backtest 要带回留档数组")
+	assert.equal(last.history.length, 1, "跑了一次应该正好一条留档")
+	assert.equal(last.history[0].strategyId, "idle")
+	assert.equal(last.history[0].chainOk, true, "留档要记住那次哈希链是不是绿的")
+	assert.equal(typeof last.history[0].metrics.totalReturnPct, "number")
+	assert.equal(last.history[0].metrics.benchmarkReturnPct !== undefined, true, "留档要带基准，否则没法对比")
+
+	const run2Res = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/backtest", JSON.stringify({ strategyId: "dca", days: 20 })), run2Res)
+	assert.equal(JSON.parse(run2Res.out.body).ok, true, "第二次回测也要能跑")
+	const last2Res = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/backtest"), last2Res)
+	const last2 = JSON.parse(last2Res.out.body)
+	assert.equal(last2.history.length, 2, "第二次跑完应该是两条留档")
+	assert.deepEqual(last2.history.map((row) => row.strategyId), ["idle", "dca"], "留档按时间正序（面板自己倒着显示）")
+	assert.ok(last2.history.every((row) => row.days <= 250 && row.metrics && row.base), "留档字段要齐")
+
+	const diskState = JSON.parse(fs.readFileSync(statePath(), "utf8"))
+	assert.equal(diskState.version, 2, "账本版本应该升到 v2")
+	assert.equal(diskState.backtests.length, 2, "留档要真的写进 state.json")
+
 	// 5) 自选为空时明确回 no-symbols，不是 500
 	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ watchlist: [], market: { us: false, cn: false, hk: false } })), makeRes())
 	const emptyRes = makeRes()
@@ -928,4 +950,4 @@ async function tickAndRead(handler) {
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ M5 K 线与回测（不碰真实账本）/ 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ M5 K 线与回测（不碰真实账本，留档写进 state.json v2）/ 不抛异常 / 只落 DSH_HOME")
