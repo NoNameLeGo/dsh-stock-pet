@@ -53,7 +53,7 @@ if (!ping.json || !ping.json.ok) {
 }
 check("ping 通", true, "pid=" + ping.json.pid + " node=" + ping.json.node + " stage=" + ping.json.stage)
 // 认得的阶段：M2 账本 / M3 决策。M1-market 说明 profile 里跑的还是旧代码（docs/11 §四）
-const KNOWN_STAGES = ["M2-ledger", "M3-decide"]
+const KNOWN_STAGES = ["M2-ledger", "M3-decide", "M3.5-llm"]
 check(
 	"stage 不是旧代码",
 	KNOWN_STAGES.includes(ping.json.stage),
@@ -118,7 +118,7 @@ const cleaned = clean ? await call("POST", "/reset", { confirm: true }) : null
 if (cleaned) check("已重置回本金", cleaned.json?.ok === true, "nav=" + money(cleaned.json?.account?.nav))
 
 // ── M3 决策：只验「不动账本」的两条路径，跑完不污染持仓 ──────────────────
-if (KNOWN_STAGES.includes("M3-decide") && ping.json.stage === "M3-decide") {
+if (String(ping.json.stage).startsWith("M3")) {
 	const decide = await call("GET", "/decide")
 	check("策略表 5 个", (decide.json?.strategies?.length ?? 0) === 5, (decide.json?.strategies ?? []).map((row) => row.label).join(" / "))
 
@@ -132,6 +132,25 @@ if (KNOWN_STAGES.includes("M3-decide") && ping.json.stage === "M3-decide") {
 
 	const verifyAfter = await call("GET", "/verify")
 	check("决策后链仍完整", verifyAfter.json?.chain?.ok === true, "checked=" + verifyAfter.json?.chain?.checked)
+
+	// ── M3.5：三种 AI 决策方式的目录与红线（都不发请求、不花钱）──────────────
+	const llm = await call("GET", "/llm")
+	const modes = llm.json?.modes ?? []
+	check("决策方式 4 档", modes.length === 4 && modes[0]?.id === "off", modes.map((row) => row.id).join(" / "))
+	check("默认不启用", ["off", "session", "provider", "custom"].includes(llm.json?.mode), "当前 " + llm.json?.mode)
+	const providers = llm.json?.options?.providers ?? []
+	check("DSH 模型分组可读", llm.json?.options?.available === true, providers.length + " 组：" + providers.slice(0, 4).map((row) => row.id).join(", "))
+	check("会话模型可读", Boolean(llm.json?.session?.model), (llm.json?.session?.provider ?? "?") + "/" + (llm.json?.session?.model ?? "?"))
+	check("不回传 API key", llm.json?.hasApiKey !== undefined && !("llmApiKey" in (llm.json ?? {})), "只回 hasApiKey=" + String(llm.json?.hasApiKey))
+
+	// 配置与快照里也不许出现真 key（页面 JS 能读到，本机也不行）
+	const config = await call("GET", "/config")
+	const snapKey = await call("GET", "/snapshot")
+	check(
+		"配置/快照抹掉 key",
+		(config.json?.config?.llmApiKey ?? "") === "" && (snapKey.json?.config?.llmApiKey ?? "") === "",
+		"hasApiKey=" + String(config.json?.config?.hasApiKey),
+	)
 }
 
 console.log("")

@@ -436,7 +436,7 @@ const originalFetch = globalThis.fetch
 	const run = JSON.parse(runRes.out.body)
 	assert.equal(run.ok, true)
 	assert.equal(run.decision.strategyId, "dca")
-	assert.equal(run.decision.source, "manual")
+	assert.equal(run.decision.source, "preset", "没选 AI 决策方式时，source 是 preset（零 token 那档）")
 	assert.equal(run.decision.model, "builtin", "预设策略的 model 字段固定 builtin")
 	assert.equal(run.decision.tokensUsed, 0, "预设策略不许记 token（docs/05 运行边界 4）")
 	assert.ok(run.decision.comment.length >= 4, "决策必须带一句人话")
@@ -488,7 +488,130 @@ const originalFetch = globalThis.fetch
 	assert.ok(Array.isArray(bogus.decision.dropped))
 }
 
+// ---------- 场景七：M3.5 模型决策（假 llm 服务，绝不真调模型）----------
+{
+	globalThis.fetch = fetchAllOk()
+	const calls = []
+	/** 假 llm 服务：形状照 host Service 的 llm 契约（listProviders / listModels / stream）。 */
+	const fakeLlm = {
+		async listProviders() {
+			return [
+				{ id: "deepseek", name: "DeepSeek" },
+				{ id: "my-custom", name: "我的中转" },
+			]
+		},
+		async listModels(provider) {
+			if (provider === "my-custom") throw new Error("这个组拉不到模型列表")
+			return [{ provider, id: "deepseek-chat", name: "DeepSeek Chat" }]
+		},
+		async *stream(options) {
+			calls.push(options)
+			yield {
+				type: "text-delta",
+				index: 0,
+				text: '{"comment":"英伟达看着还行","view":"自选偏暖，别追高","orders":[{"symbol":"us:NVDA","side":"buy","notional":300,"reason":"模型让买的"}]}',
+			}
+			yield { type: "usage", usage: { inputTokens: 120, outputTokens: 40, totalTokens: 160 } }
+			yield { type: "finish", reason: { kind: "stop" } }
+		},
+	}
+	const handler = makeCtx({
+		llm: fakeLlm,
+		agentDefaultModel: { currentSelection: () => ({ provider: "deepseek", model: "deepseek-chat" }) },
+	})
+
+	// 1) 默认不启用任何 AI 方式（装完就该是这一档）
+	const llmRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/llm"), llmRes)
+	const llmInfo = JSON.parse(llmRes.out.body)
+	assert.equal(llmInfo.ok, true)
+	assert.equal(llmInfo.mode, "off", "默认必须是 off —— 一个都不启用")
+	assert.equal(llmInfo.modes.length, 4)
+	assert.equal(llmInfo.options.available, true)
+	assert.equal(llmInfo.options.providers.length, 2, "provider 目录来自 DSH 设置里的模型分组")
+	assert.deepEqual(llmInfo.options.providers[1].models, [], "拉不到模型的 provider 要降级成空列表，不能整页空掉")
+	assert.equal(llmInfo.session.provider, "deepseek", "session 模式要能读到当前会话模型")
+	assert.equal(llmInfo.hasApiKey, false, "只回有没有 key，不回 key 本身")
+
+	// 2) 选「复用会话模型」：真跑一轮，模型订单走同一条护栏 + 记账路径
+	const saveRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ llmMode: "session", dailyCallBudget: 5 })), saveRes)
+	assert.equal(JSON.parse(saveRes.out.body).ok, true)
+
+	const runRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({})), runRes)
+	const run = JSON.parse(runRes.out.body)
+	assert.equal(run.ok, true)
+	assert.equal(run.decision.source, "llm")
+	assert.equal(run.decision.model, "deepseek/deepseek-chat")
+	assert.ok(run.decision.tokensUsed > 0, "模型调用要记 token（面板要显示花了多少）")
+	assert.ok(run.llm.calls >= 1)
+	assert.equal(calls.length, 1, "一次成功就不该重试")
+	assert.equal(calls[0].provider, "deepseek")
+	assert.equal(calls[0].model, "deepseek-chat")
+	assert.ok(Array.isArray(calls[0].messages) && calls[0].messages[0].role === "user", "消息形状要合 llm 契约")
+	assert.equal(run.decision.comment, "英伟达看着还行")
+	assert.ok(run.decision.accepted.length >= 1, "模型让买的应当真的成交")
+	assert.equal(run.decision.strategyId, "llm")
+	assert.equal(run.usage.calls, 1, "今日用量要 +1")
+
+	// 3) 账本里能认出这单是模型下的
+	const historyRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/history"), historyRes)
+	const history = JSON.parse(historyRes.out.body)
+	assert.ok(history.trades.some((row) => row.strategyId === "llm"), "账本要记住是模型下的单")
+
+	// 4) 「只让它说」：订单来自预设策略（这里选躺平 → 零委托），模型只出文案
+	const advisoryCfg = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ llmAdvisory: true, strategy: "idle" })), advisoryCfg)
+	const advisoryRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({})), advisoryRes)
+	const advisory = JSON.parse(advisoryRes.out.body)
+	assert.equal(advisory.decision.strategyId, "llm-advisory")
+	assert.equal(advisory.decision.comment, "英伟达看着还行", "文案来自模型")
+	assert.equal(advisory.decision.accepted.length, 0, "躺平那一档不该下单")
+
+	// 5) 每日额度用完 → 直接拒，不调模型
+	const budgetCfg = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ llmAdvisory: false, dailyCallBudget: 1 })), budgetCfg)
+	const blockedRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({})), blockedRes)
+	const blocked = JSON.parse(blockedRes.out.body)
+	assert.equal(blocked.ok, false)
+	assert.equal(blocked.code, "budget-exhausted")
+
+	// 6) 解析失败重试 1 次后放弃，且两次都记账
+	let badCalls = 0
+	const badHandler = makeCtx({
+		llm: {
+			async listProviders() {
+				return []
+			},
+			async listModels() {
+				return []
+			},
+			async *stream() {
+				badCalls += 1
+				yield { type: "text-delta", index: 0, text: "我觉得可以买一点（不是 JSON）" }
+				yield { type: "finish", reason: { kind: "stop" } }
+			},
+		},
+		agentDefaultModel: { currentSelection: () => ({ provider: "p", model: "m" }) },
+	})
+	await badHandler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ llmMode: "session", dailyCallBudget: 20 })), makeRes())
+	const beforeDecide = makeRes()
+	await badHandler(makeReq("GET", "/dsh-stock-pet/decide"), beforeDecide)
+	const usageBefore = JSON.parse(beforeDecide.out.body).llm.usage.calls
+	const badRes = makeRes()
+	await badHandler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({})), badRes)
+	const bad = JSON.parse(badRes.out.body)
+	assert.equal(bad.ok, false)
+	assert.equal(badCalls, 2, "解析失败要重试一次，总共两次调用")
+	assert.equal(bad.llm.calls, 2)
+	assert.equal(bad.usage.calls, usageBefore + 2, "失败了也照样记用量（钱已经花了）")
+}
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ 不抛异常 / 只落 DSH_HOME")

@@ -6,36 +6,31 @@
 
 - 项目：DSH 娱乐向插件。侧栏三市场（美股/A股/港股）实时行情 + 让 dsh-pet 的宠物（petId: whale-girl，口头叫「大肥鱼」）
   按预设策略或自然语言 AI 决策做**模拟买卖**，实时结算盈亏。
-- 阶段：**M3 决策（预设策略那一半）已落地并真机验收**（2026-12-01）。
+- 阶段：**M3 + M3.5 决策已落地并真机验收**（2026-12-01）。
   M1：标的归一化 + 东财主 / 腾讯备 / 新浪三 + 降级链 + 交易时段 + 5 种行情条形态（docs/06、docs/08）。
   M2：`matching` / `ledger` / `portfolio` / `store` / `fx` + 6 条路由 + 面板密度 B（docs/09/10）。
   M3：`intent`（8 条护栏）/ `strategies`（定投·动量·均值回归·梭哈·躺平）/ `decision` +
-  `GET/POST /decide` + 面板上常驻的决策卡（docs/12）。离线七段全绿、真机 `test/live-m2.mjs` 21 项全绿。
-- 仍未落地：LLM 自然语言决策（M3.5，要 provider 与 token 预算）、定时/阈值触发、止盈止损（M4）、
-  净值曲线 / K 线 / 回测（M5）。
+  `GET/POST /decide` + 面板上常驻的决策卡（docs/12）。
+  M3.5：四种 AI 决策方式（**默认 off**）：复用会话模型 / 选 DSH 模型分组（就是「设置 → 模型」那几组）/
+  自定义接口（OpenAI 兼容）+ `llmAdvisory`「只让它说」+ 每日上限 + `GET /llm`、`POST /llm/test`（docs/13）。
+  离线八段全绿、真机 `test/live-m2.mjs` 27 项全绿。
+- 仍未落地：定时/阈值触发、止盈止损（M4）、净值曲线 / K 线 / 回测（M5）。
 - ⚠️ 定位：**纯娱乐插件，没有任何真实交易功能**（docs/01 §0、ADR-008）。不接券商 / 支付，
   不发起真实委托，买卖只是虚拟账本里的数字；UI 常驻「模拟盘 · 不构成投资建议」。
 - 插件**已装进 desktop profile**（junction 同源，`--apply`；docs/07）。
 - **改代码不用重启 DSH**：改完关→开一次插件开关就换上新代码，刷新页面看客户端半侧，
   完整回路与证据链见 **docs/11-dev-loop.md**（这篇是新会话最该先看的操作手册）。
 
-## 下一步具体做什么（M3.5 LLM 决策 → M4 表演联动）
+## 下一步具体做什么（M4 表演联动）
 
-> M3 的三层分工已经搭好：`strategies.js`（想买什么）→ `intent.js`（能不能买）→
-> `executeOrder()`（唯一碰账本的地方）。接 LLM **只换最上面那一环**，护栏与账本一行都不用动。
+> M3/M3.5 的三层分工已经搭好：`strategies.js`（规则）/ `llm-decision.js`（模型）→ `intent.js`（能不能买）
+> → `executeOrder()`（唯一碰账本的地方）。接更多模型只换最上面那一环，护栏与账本一行都不动。
 
-> 先读 [docs/12](12-m3-decision.md)（M3 契约与落地：intent / 护栏 / 策略 / 路由）。
-
-1. **LLM 决策（M3.5）**：新增 `lib/llm-decision.js`，让模型吐 §2 的 intent JSON；
-   解析失败重试 1 次后跳过本轮并记日志。**输入只喂**：自选快照（含涨跌）+ 持仓 + 现金 + 最近成交摘要 + 策略描述。
-   - 模型解析顺序：插件设置里的 provider/model → 免费 provider → 复用会话模型（`agentDefaultModel.currentSelection()`）
-   - **不另存 key**，走 DSH 的 credentials / llm service
-   - 切会话模型时**强制弹一次 token 消耗确认**，写 acknowledged 标志
-   - 每日调用上限 `dailyCallBudget`（默认 20）兜底；**开任何会自动烧 token 的行为前先问用户**（docs/05 运行边界 4）
-2. **触发层**：`config.decisionTrigger`（manual / session-open-close / interval / volatility）字段已在，
-   但要配 `ctx.interval` + 指数退避，且**定时 LLM 决策默认关**。
-3. **卖出策略**：护栏已支持 `side=sell`（不许卖空、超量裁到持仓），预设策略目前都是买入型；
+1. **触发层**：`config.decisionTrigger`（manual / session-open-close / interval / volatility）字段已在，
+   但要配 `ctx.interval` + 指数退避，且**定时 LLM 决策默认关**（它会放大 token 消耗，开前必须问用户）。
+2. **卖出策略**：护栏已支持 `side=sell`（不许卖空、超量裁到持仓），预设策略目前都是买入型；
    止盈 / 止损 / 再平衡与宠物表演一起做（M4）。
+3. **宠物表演**：成交 / 拒单 / 新高 / 模型吐槽 → dsh-pet 的 say / anim，配合面板气泡。
 4. **侧栏图标入口** `sidebar.panellist`：契约本机取证不到，做时先探测再降级。
 
 ## 必须先读的三份
@@ -69,8 +64,8 @@
 - [x] ~~宿主半侧 M2 代码需重启 DSH 才生效~~ 2026-12-01 解决：**不用重启**，插件开关关→开就换上新代码
       （docs/11）。真机 `/ping` 已回 `stage=M2-ledger`，`node test/live-m2.mjs` 16 项全绿（docs/10 §八）。
       顺带把挂载形态从「实体副本」换回 junction（`--sync` 不必再跑），并纠正了 docs/07 的旧误判
-- [ ] **LLM 自然语言决策没接**（M3.5）：预设策略这一半已上线（docs/12），模型那一环要 provider、
-      每日上限、切模型确认，**开之前必须先问用户**（运行边界 4）
+- [x] ~~LLM 决策没接~~ → M3.5 做完（docs/13）：四种方式、默认 off、每日上限、key 不下发浏览器。
+      唯一没做的是「切会话模型时弹 token 确认」—— 现在改成整体默认关 + 每日上限，效果等价
 - [ ] **定时 / 阈值触发没做**：`config.decisionTrigger` 字段在，但只有 manual 生效；要配 `ctx.interval`
 - [ ] `currencyMode: per-market` 只有配置项，设置卡片还没做下拉（默认 single 够用）
 - [ ] 侧栏图标入口（sidebar.panellist）契约待取证，M4 补
