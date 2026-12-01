@@ -13,8 +13,9 @@
   `GET/POST /decide` + 面板上常驻的决策卡（docs/12）。
   M3.5：四种 AI 决策方式（**默认 off**）：复用会话模型 / 选 DSH 模型分组（就是「设置 → 模型」那几组）/
   自定义接口（OpenAI 兼容）+ `llmAdvisory`「只让它说」+ 每日上限 + `GET /llm`、`POST /llm/test`（docs/13）。
-  离线八段全绿、真机 `test/live-m2.mjs` 27 项全绿。
-- 仍未落地：定时/阈值触发、止盈止损（M4）、净值曲线 / K 线 / 回测（M5）。
+  M4 前半截：触发层（手动 / 定时 / 开收盘 / 波动；休市不跑、1 分钟去重、`autoLlmAck` 防偷跑 token）（docs/14）。
+  离线九段全绿、真机 `test/live-m2.mjs` 30 项全绿。
+- 仍未落地：宠物表演联动与止盈止损（M4 后半截）、净值曲线 / K 线 / 回测（M5）。
 - ⚠️ 定位：**纯娱乐插件，没有任何真实交易功能**（docs/01 §0、ADR-008）。不接券商 / 支付，
   不发起真实委托，买卖只是虚拟账本里的数字；UI 常驻「模拟盘 · 不构成投资建议」。
 - 插件**已装进 desktop profile**（junction 同源，`--apply`；docs/07）。
@@ -26,12 +27,10 @@
 > M3/M3.5 的三层分工已经搭好：`strategies.js`（规则）/ `llm-decision.js`（模型）→ `intent.js`（能不能买）
 > → `executeOrder()`（唯一碰账本的地方）。接更多模型只换最上面那一环，护栏与账本一行都不动。
 
-1. **触发层**：`config.decisionTrigger`（manual / session-open-close / interval / volatility）字段已在，
-   但要配 `ctx.interval` + 指数退避，且**定时 LLM 决策默认关**（它会放大 token 消耗，开前必须问用户）。
+1. **宠物表演**（M4 后半截）：成交 / 拒单 / 新高 / 模型吐槽 → dsh-pet 的 say / anim + 面板气泡。
 2. **卖出策略**：护栏已支持 `side=sell`（不许卖空、超量裁到持仓），预设策略目前都是买入型；
    止盈 / 止损 / 再平衡与宠物表演一起做（M4）。
-3. **宠物表演**：成交 / 拒单 / 新高 / 模型吐槽 → dsh-pet 的 say / anim，配合面板气泡。
-4. **侧栏图标入口** `sidebar.panellist`：契约本机取证不到，做时先探测再降级。
+3. **侧栏图标入口** `sidebar.panellist`：契约本机取证不到，做时先探测再降级。
 
 ## 必须先读的三份
 

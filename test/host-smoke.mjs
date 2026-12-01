@@ -55,12 +55,18 @@ function makeReq(method, url, body) {
 function makeCtx(services = {}) {
 	const routes = []
 	const disposers = []
+	// 假定时器：把触发层的回调存下来，测试里手动打拍子（真等 30 秒不现实）
+	const intervals = []
 	const ctx = {
 		webServer: {
 			register(route) {
 				routes.push(route)
 				return () => routes.splice(routes.indexOf(route), 1)
 			},
+		},
+		interval(callback, delay) {
+			intervals.push({ callback, delay })
+			return () => intervals.splice(intervals.indexOf(callback), 1)
 		},
 		get(serviceName) {
 			return services[serviceName]
@@ -76,8 +82,16 @@ function makeCtx(services = {}) {
 	assert.equal(routes[0].kind, "prefix", "路由类型应为 prefix")
 	assert.equal(routes[0].path, "/dsh-stock-pet", "路由前缀不对")
 	assert.equal(typeof routes[0].handler, "function", "handler 应为函数")
-	assert.equal(disposers.length, 1, "路由 disposer 必须挂到 ctx.effect 上")
-	return routes[0].handler
+	assert.equal(disposers.length, 2, "路由 disposer 与触发层定时器都要挂到 ctx.effect 上")
+	const handler = routes[0].handler
+	// 测试可以直接打一拍触发层，不用真等 30 秒
+	handler.tickTrigger = async () => {
+		const entry = intervals[0]
+		if (!entry) return null
+		await entry.callback()
+		return entry
+	}
+	return handler
 }
 
 /** 假 Response：只实现 fetchJson / fetchText 用得到的那几样。 */
@@ -436,7 +450,7 @@ const originalFetch = globalThis.fetch
 	const run = JSON.parse(runRes.out.body)
 	assert.equal(run.ok, true)
 	assert.equal(run.decision.strategyId, "dca")
-	assert.equal(run.decision.source, "preset", "没选 AI 决策方式时，source 是 preset（零 token 那档）")
+	assert.equal(run.decision.source, "manual", "Decision.source 记的是「谁触发的」：人点 = manual")
 	assert.equal(run.decision.model, "builtin", "预设策略的 model 字段固定 builtin")
 	assert.equal(run.decision.tokensUsed, 0, "预设策略不许记 token（docs/05 运行边界 4）")
 	assert.ok(run.decision.comment.length >= 4, "决策必须带一句人话")
@@ -486,6 +500,27 @@ const originalFetch = globalThis.fetch
 
 	// 8) 一轮 `decisions` 里最多留 5 条给面板
 	assert.ok(Array.isArray(bogus.decision.dropped))
+
+	// 9) M4 触发层：状态要能从 /decide 读出来，手动打一拍不许崩
+	const triggerRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/decide"), triggerRes)
+	const triggerInfo = JSON.parse(triggerRes.out.body).trigger
+	assert.equal(triggerInfo.id, "manual", "默认手动触发")
+	assert.equal(triggerInfo.list.length, 4, "四档触发方式要下发给面板")
+	assert.equal(typeof triggerInfo.autoLlmAck, "boolean")
+
+	await handler.tickTrigger()
+	const afterTick = JSON.parse((await tickAndRead(handler)).out.body).trigger
+	assert.equal(typeof afterTick.last.reason, "string", "打一拍后要有可读状态")
+	assert.equal(afterTick.last.armed, false, "manual 档打拍子不该真的跑一轮")
+}
+
+/** 打一拍触发层，再读 GET /decide（返回 res 替身，调用方自己 JSON.parse）。 */
+async function tickAndRead(handler) {
+	await handler.tickTrigger()
+	const res = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/decide"), res)
+	return res
 }
 
 // ---------- 场景七：M3.5 模型决策（假 llm 服务，绝不真调模型）----------
@@ -542,7 +577,7 @@ const originalFetch = globalThis.fetch
 	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({})), runRes)
 	const run = JSON.parse(runRes.out.body)
 	assert.equal(run.ok, true)
-	assert.equal(run.decision.source, "llm")
+	assert.equal(run.decision.source, "manual", "手动点的；是不是模型看 model/tokensUsed")
 	assert.equal(run.decision.model, "deepseek/deepseek-chat")
 	assert.ok(run.decision.tokensUsed > 0, "模型调用要记 token（面板要显示花了多少）")
 	assert.ok(run.llm.calls >= 1)

@@ -30,13 +30,14 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "test": "node test/feed-smoke.mjs && node test/matching-smoke.mjs && node test/ledger-smoke.mjs && node test/intent-smoke.mjs && node test/strategies-smoke.mjs && node test/llm-smoke.mjs && node test/host-smoke.mjs && node test/client-smoke.mjs",
+    "test": "node test/feed-smoke.mjs && node test/matching-smoke.mjs && node test/ledger-smoke.mjs && node test/intent-smoke.mjs && node test/strategies-smoke.mjs && node test/llm-smoke.mjs && node test/trigger-smoke.mjs && node test/host-smoke.mjs && node test/client-smoke.mjs",
     "test:feed": "node test/feed-smoke.mjs",
     "test:matching": "node test/matching-smoke.mjs",
     "test:ledger": "node test/ledger-smoke.mjs",
     "test:intent": "node test/intent-smoke.mjs",
     "test:strategies": "node test/strategies-smoke.mjs",
     "test:llm": "node test/llm-smoke.mjs",
+    "test:trigger": "node test/trigger-smoke.mjs",
     "test:host": "node test/host-smoke.mjs",
     "test:client": "node test/client-smoke.mjs",
     "test:live": "node test/live-quotes.mjs",

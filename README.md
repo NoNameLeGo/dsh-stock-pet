@@ -10,7 +10,8 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 > 时间加权收益、面板密度 B；M3 intent 契约 + 8 条确定性护栏 + 5 个**零 token** 预设策略
 > （定投 / 动量 / 均值回归 / 梭哈 / 躺平）+ `/decide` 路由 + 面板常驻决策卡；
 > M3.5 四种 AI 决策方式（**默认不启用**）：复用会话模型 / 选 DSH 模型分组 / 自定义接口，
-> 外加「只让它说，不让它下单」和最省事的每日额度。
+> 外加「只让它说，不让它下单」和最省事的每日额度；M4 前半截补上触发层（定时 / 开收盘 / 波动，
+> 休市不跑、默认不自动调模型）。
 > 契约见 [docs/12](docs/12-m3-decision.md) 与 [docs/13](docs/13-llm-decision.md)，
 > M2 见 [docs/09](docs/09-m2-design.md)、[docs/10](docs/10-m2-ledger.md)。
 
@@ -51,6 +52,7 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 | docs/11-dev-loop.md | **开发回路**：改代码 → 插件开关热重载 → 刷新页面，不用重启 DSH |
 | docs/12-m3-decision.md | **M3 决策**：intent 契约、8 条护栏与拒收码、5 个预设策略、`/decide` 路由 |
 | docs/13-llm-decision.md | **M3.5 AI 决策方式**：四种方式、key 怎么管、额度与「只让它说」、真机数字 |
+| docs/14-trigger.md | **M4 触发层**：手动 / 定时 / 开收盘 / 波动，休市不跑与防偷跑 token |
 
 ## 仓库位置
 

@@ -53,7 +53,7 @@ if (!ping.json || !ping.json.ok) {
 }
 check("ping 通", true, "pid=" + ping.json.pid + " node=" + ping.json.node + " stage=" + ping.json.stage)
 // 认得的阶段：M2 账本 / M3 决策。M1-market 说明 profile 里跑的还是旧代码（docs/11 §四）
-const KNOWN_STAGES = ["M2-ledger", "M3-decide", "M3.5-llm"]
+const KNOWN_STAGES = ["M2-ledger", "M3-decide", "M3.5-llm", "M4-trigger"]
 check(
 	"stage 不是旧代码",
 	KNOWN_STAGES.includes(ping.json.stage),
@@ -118,7 +118,8 @@ const cleaned = clean ? await call("POST", "/reset", { confirm: true }) : null
 if (cleaned) check("已重置回本金", cleaned.json?.ok === true, "nav=" + money(cleaned.json?.account?.nav))
 
 // ── M3 决策：只验「不动账本」的两条路径，跑完不污染持仓 ──────────────────
-if (String(ping.json.stage).startsWith("M3")) {
+if (ping.json.stage !== "M2-ledger") {
+	// M3 起的所有检查都挂在这一段（M1/M2 的老实例没有这些路由）
 	const decide = await call("GET", "/decide")
 	check("策略表 5 个", (decide.json?.strategies?.length ?? 0) === 5, (decide.json?.strategies ?? []).map((row) => row.label).join(" / "))
 
@@ -151,6 +152,12 @@ if (String(ping.json.stage).startsWith("M3")) {
 		(config.json?.config?.llmApiKey ?? "") === "" && (snapKey.json?.config?.llmApiKey ?? "") === "",
 		"hasApiKey=" + String(config.json?.config?.hasApiKey),
 	)
+
+	// ── M4：触发层（只读检查，不改用户的触发配置）──────────────────────────
+	const trigger = decide.json?.trigger ?? {}
+	check("触发方式 4 档", (trigger.list?.length ?? 0) === 4, (trigger.list ?? []).map((row) => row.id).join(" / "))
+	check("触发状态可读", typeof trigger.last?.reason === "string", "当前 " + trigger.id + " → " + (trigger.last?.reason ?? "?"))
+	check("自动模型授权默认关", trigger.autoLlmAck === false, "autoLlmAck=" + String(trigger.autoLlmAck))
 }
 
 console.log("")
