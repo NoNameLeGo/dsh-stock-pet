@@ -53,7 +53,7 @@ if (!ping.json || !ping.json.ok) {
 }
 check("ping 通", true, "pid=" + ping.json.pid + " node=" + ping.json.node + " stage=" + ping.json.stage)
 // 认得的阶段：M2 账本 / M3 决策。M1-market 说明 profile 里跑的还是旧代码（docs/11 §四）
-const KNOWN_STAGES = ["M2-ledger", "M3-decide", "M3.5-llm", "M4-trigger"]
+const KNOWN_STAGES = ["M2-ledger", "M3-decide", "M3.5-llm", "M4-trigger", "M4-rebalance"]
 check(
 	"stage 不是旧代码",
 	KNOWN_STAGES.includes(ping.json.stage),
@@ -121,10 +121,21 @@ if (cleaned) check("已重置回本金", cleaned.json?.ok === true, "nav=" + mon
 if (ping.json.stage !== "M2-ledger") {
 	// M3 起的所有检查都挂在这一段（M1/M2 的老实例没有这些路由）
 	const decide = await call("GET", "/decide")
-	check("策略表 5 个", (decide.json?.strategies?.length ?? 0) === 5, (decide.json?.strategies ?? []).map((row) => row.label).join(" / "))
+	check("策略表 7 个", (decide.json?.strategies?.length ?? 0) === 7, (decide.json?.strategies ?? []).map((row) => row.label).join(" / "))
+
 
 	const dryRun = await call("POST", "/decide", { strategy: "allin", dryRun: true })
 	check("dryRun 不下单", dryRun.json?.ok === true && dryRun.json?.dryRun === true && (dryRun.json?.decision?.accepted?.length ?? 0) === 0, "会买：" + (dryRun.json?.decision?.intents ?? []).map((row) => row.symbol + " " + money(row.notional)).join(" / "))
+
+	// M4 收尾的两个卖出型策略：dryRun 走一遍，证明路由认这两档且不会动账本
+	const rebalDry = await call("POST", "/decide", { strategy: "rebalance", dryRun: true })
+	check(
+		"再平衡 dryRun 不下单",
+		rebalDry.json?.ok === true && rebalDry.json?.dryRun === true && (rebalDry.json?.decision?.accepted?.length ?? 0) === 0,
+		(rebalDry.json?.decision?.intents ?? []).map((row) => row.symbol + " " + row.side).join(" / ") || "这轮不用动",
+	)
+	const tierDry = await call("POST", "/decide", { strategy: "tiered", dryRun: true })
+	check("分批止盈 dryRun 不下单", tierDry.json?.ok === true && tierDry.json?.dryRun === true, tierDry.json?.decision?.comment ?? "")
 
 	// 躺平：零委托、零 token，最安全的一轮真实决策（会写一条 decisions 记录）
 	const idle = await call("POST", "/decide", { strategy: "idle" })
