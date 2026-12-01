@@ -52,7 +52,13 @@ if (!ping.json || !ping.json.ok) {
 	process.exit(1)
 }
 check("ping 通", true, "pid=" + ping.json.pid + " node=" + ping.json.node + " stage=" + ping.json.stage)
-check("stage 是 M2", ping.json.stage === "M2-ledger", "实际 " + ping.json.stage + (ping.json.stage === "M1-market" ? " → profile 里是旧副本，先 --sync 再重载（docs/11）" : ""))
+// 认得的阶段：M2 账本 / M3 决策。M1-market 说明 profile 里跑的还是旧代码（docs/11 §四）
+const KNOWN_STAGES = ["M2-ledger", "M3-decide"]
+check(
+	"stage 不是旧代码",
+	KNOWN_STAGES.includes(ping.json.stage),
+	"实际 " + ping.json.stage + (KNOWN_STAGES.includes(ping.json.stage) ? "" : " → 关掉再打开 include:dsh-stock-pet 重载（docs/11）"),
+)
 
 const session = await call("GET", "/session")
 if (check("/session", session.json?.ok === true, ["us", "cn", "hk"].map((key) => key + "=" + (session.json?.markets?.[key]?.label ?? "?")).join(" · "))) {
@@ -110,6 +116,23 @@ check("重置要 confirm", bare.status === 400 && bare.json?.error === "need-con
 // ── 收尾：--clean 才把账本重置回本金 ─────────────────────────────────────
 const cleaned = clean ? await call("POST", "/reset", { confirm: true }) : null
 if (cleaned) check("已重置回本金", cleaned.json?.ok === true, "nav=" + money(cleaned.json?.account?.nav))
+
+// ── M3 决策：只验「不动账本」的两条路径，跑完不污染持仓 ──────────────────
+if (KNOWN_STAGES.includes("M3-decide") && ping.json.stage === "M3-decide") {
+	const decide = await call("GET", "/decide")
+	check("策略表 5 个", (decide.json?.strategies?.length ?? 0) === 5, (decide.json?.strategies ?? []).map((row) => row.label).join(" / "))
+
+	const dryRun = await call("POST", "/decide", { strategy: "allin", dryRun: true })
+	check("dryRun 不下单", dryRun.json?.ok === true && dryRun.json?.dryRun === true && (dryRun.json?.decision?.accepted?.length ?? 0) === 0, "会买：" + (dryRun.json?.decision?.intents ?? []).map((row) => row.symbol + " " + money(row.notional)).join(" / "))
+
+	// 躺平：零委托、零 token，最安全的一轮真实决策（会写一条 decisions 记录）
+	const idle = await call("POST", "/decide", { strategy: "idle" })
+	check("躺平不成交", idle.json?.ok === true && idle.json?.decision?.strategyId === "idle" && (idle.json?.decision?.accepted?.length ?? 0) === 0, "comment: " + (idle.json?.decision?.comment ?? ""))
+	check("决策零 token", (idle.json?.decision?.tokensUsed ?? 1) === 0, "tokensUsed=" + (idle.json?.decision?.tokensUsed ?? "?"))
+
+	const verifyAfter = await call("GET", "/verify")
+	check("决策后链仍完整", verifyAfter.json?.chain?.ok === true, "checked=" + verifyAfter.json?.chain?.checked)
+}
 
 console.log("")
 for (const row of results) console.log((row.ok ? "✓" : "✗") + " " + row.name.padEnd(20, " ") + " " + (row.detail ?? ""))

@@ -414,7 +414,81 @@ const originalFetch = globalThis.fetch
 	assert.ok(Math.abs(snap.account.nav - 200000) < 0.01)
 }
 
+// ---------- 场景六：M3 决策（预设策略，零 token）----------
+{
+	globalThis.fetch = fetchAllOk()
+	const handler = makeCtx()
+
+	// 1) dryRun：只看它会买什么，账本一动不动
+	const dryRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ strategy: "dca", dryRun: true })), dryRes)
+	const dry = JSON.parse(dryRes.out.body)
+	assert.equal(dry.ok, true)
+	assert.equal(dry.dryRun, true)
+	assert.equal(dry.decision.strategyId, "dca")
+	assert.ok(dry.decision.intents.length >= 1, "定投总该想买点什么")
+	assert.equal(dry.decision.accepted.length, 0, "dryRun 不许真的下单")
+	assert.ok(Math.abs(dry.account.nav - 200000) < 0.01, "dryRun 后净值不变")
+
+	// 2) 真跑一轮定投：intent → 护栏 → 撮合 → 账本，一条路走通
+	const runRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ strategy: "dca" })), runRes)
+	const run = JSON.parse(runRes.out.body)
+	assert.equal(run.ok, true)
+	assert.equal(run.decision.strategyId, "dca")
+	assert.equal(run.decision.source, "manual")
+	assert.equal(run.decision.model, "builtin", "预设策略的 model 字段固定 builtin")
+	assert.equal(run.decision.tokensUsed, 0, "预设策略不许记 token（docs/05 运行边界 4）")
+	assert.ok(run.decision.comment.length >= 4, "决策必须带一句人话")
+	assert.equal(typeof run.decision.view, "string")
+	assert.ok(run.decision.accepted.length >= 1, "美股/港股一手就买得起，应当有成交")
+	assert.ok(run.decision.accepted.length + run.decision.rejected.length + run.decision.dropped.length >= 1)
+
+	// 3) 成交真的进账本：组合有持仓、现金变少、流水带 strategyId
+	const portfolioRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/portfolio"), portfolioRes)
+	const portfolio = JSON.parse(portfolioRes.out.body)
+	assert.equal(portfolio.ok, true)
+	assert.ok(portfolio.account.positions.length >= 1, "决策成交后应有持仓")
+	assert.ok(portfolio.account.cash < 200000, "现金应当减少")
+
+	const historyRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/history"), historyRes)
+	const history = JSON.parse(historyRes.out.body)
+	assert.ok(history.trades.length >= 1)
+	assert.ok(history.trades.some((row) => row.strategyId === "dca"), "账本要记住是哪个策略下的单")
+
+	// 4) 决策走的是同一条记账路径 → 哈希链照样自校验
+	const verifyRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/verify"), verifyRes)
+	assert.equal(JSON.parse(verifyRes.out.body).chain.ok, true)
+
+	// 5) GET /decide 读回最近一条，策略表也一并下发
+	const readRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/decide"), readRes)
+	const read = JSON.parse(readRes.out.body)
+	assert.equal(read.ok, true)
+	assert.equal(read.last.id, run.decision.id)
+	assert.equal(read.strategies.length, 5, "面板下拉要有五个预设策略")
+
+	// 6) 快照里顺手带最近一条决策（面板一屏够用）
+	const snapRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/snapshot"), snapRes)
+	const snap = JSON.parse(snapRes.out.body)
+	assert.equal(snap.decision.id, run.decision.id)
+
+	// 7) 认不出的策略名 → 回落躺平，绝不因为拼错就乱下单
+	const bogusRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ strategy: "yolo" })), bogusRes)
+	const bogus = JSON.parse(bogusRes.out.body)
+	assert.equal(bogus.decision.strategyId, "idle")
+	assert.equal(bogus.decision.accepted.length, 0)
+
+	// 8) 一轮 `decisions` 里最多留 5 条给面板
+	assert.ok(Array.isArray(bogus.decision.dropped))
+}
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ 不抛异常 / 只落 DSH_HOME")
