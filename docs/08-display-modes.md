@@ -78,9 +78,16 @@
 
 非法值不废配置：枚举认不出就沿用上一个值，宽度越界就夹紧（`sanitizeConfig`）。
 
-## 顺手记一笔：右侧栏 tab 仍没挂上
+## 顺手记一笔：右侧栏 tab 其实挂上了（2026-12-01 更正）
 
-`sidebarRightTabs.register(...) + sidebar.right.pane.tab` 这套（dsh-pet 用的）我们试了，
-但 live Inspector 里 `pane.tab` 始终没有我们的 key，而 dsh-pet 的 `dsh-pet-chat` 在。
-说明这套 API 的形状跟我们的写法还有差异（或该服务在本版行为不同）。代码里保留 best-effort
-注册 + 降级，M2 需要「右侧栏常驻页」时再攻。**当前 `side` 形态走浮层，不依赖它。**
+M1 时记过「`sidebar.right.pane.tab` 里始终没有我们的 key」——**那个结论现在是错的**。
+2026-12-01 用 live Slots Inspector（`root: "sidebar.right.pane.tab"`）复核，occupants 里有：
+
+    { "registrant": "dsh-stock-pet", "key": "dsh-stock-pet", "order": 120, "active": true }
+
+也就是说 `sidebarRightTabs.register(...)` + `slots.inject("sidebar.right.pane.tab", …)`
+这套写法是有效的（当年大概率是被客户端 bundle 的二次求值问题挡住，见 docs/11 §五）。
+
+**仍然没验的**：这个 tab 在界面上实际长什么样、宿主给多宽、`data-size` 四档在那种宽度下排版对不对
+（`scripts/panel-preview.mjs` 能离线量，但没人拿宿主真实宽度跑一遍）。
+`panel` / `side` 两种形态仍是主用形态，不依赖这个 tab。
