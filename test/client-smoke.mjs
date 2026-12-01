@@ -4,6 +4,7 @@
  * 跑法：node test/client-smoke.mjs
  */
 import assert from "node:assert/strict"
+import fs from "node:fs"
 
 const loaded = []
 globalThis.window = {
@@ -171,4 +172,29 @@ assert.equal(mod.formatSignedMoney(88.5, "CNY"), "+¥88.50", "盈利带 +")
 assert.equal(mod.formatSignedMoney(-3, "CNY"), "-¥3.00")
 assert.equal(mod.formatSignedMoney(0, "CNY"), "¥0.00", "零不带 +")
 
-console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化")
+// ---------- 回归：bundle 必须能被重复求值（客户端 HMR 会再 eval 一次）----------
+// 2026-12-01 真机撞到：顶层 `const dspTrace` 在第二次求值时抛
+// SyntaxError: Identifier 'dspTrace' has already been declared，整块客户端半侧停在旧版本。
+// 这里用 vm 在同一个上下文里跑两遍，把「改回 const」这类退化挡住（docs/11 §四）。
+{
+	const source = fs.readFileSync(new URL("../lib/client.js", import.meta.url), "utf8")
+	const vm = await import("node:vm")
+	const loads = []
+	const sandbox = {
+		window: {
+			__ModuleLoader__: { load(definition) { loads.push(definition) } },
+			addEventListener() {},
+		},
+		fetch: () => Promise.resolve({ ok: true }),
+		setTimeout,
+		clearTimeout,
+		console,
+	}
+	vm.createContext(sandbox)
+	vm.runInContext(source, sandbox, { filename: "client.js#1" })
+	vm.runInContext(source, sandbox, { filename: "client.js#2" })
+	assert.equal(loads.length, 2, "重复求值要各调一次 load，且不能抛 SyntaxError")
+	assert.equal(sandbox.window.__dshStockPetHooked, true, "事件钩子只挂一次（单例标记）")
+}
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / 重复求值不再炸")

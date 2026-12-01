@@ -121,6 +121,13 @@ SlotMap 用 module augmentation 声明（@deepseek-ai/dsh-client-ui-sidebar/src/
 
 补上这两行之后：`apply.enter`（slots=get=effect=object）→ `apply.done` → ticker 立刻出现。
 
+### a4) 第三个坑：客户端 bundle 会被**重复求值**（2026-12-01）
+
+页面开着时重载插件，DSH 会把同一个 bundle 再 eval 一次。顶层只要有 `const` / `let`，第二次就
+`SyntaxError: Identifier 'XXX' has already been declared`，客户端半侧静默停在旧版本。
+所以 bundle 顶层一律 `var` + window 单例（`lib/client.js` 的 `dspTrace` 是现成写法），
+`test/client-smoke.mjs` 用 vm 同上下文跑两遍守住这条。详见 docs/11 §五。
+
 > 排障口子：`GET /dsh-stock-pet/__boot` 读客户端打点轨迹，
 > `GET /dsh-stock-pet/__client` 读宿主 `clientModules` 表（含 clientPath / rev / 启动批次）。
 > 两者都是内存态、只读、重启清空，不含用户数据。

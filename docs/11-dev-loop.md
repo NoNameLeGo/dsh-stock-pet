@@ -60,7 +60,26 @@
 5. `/dsh-stock-pet/__client` 看 entry 在不在、rev 是多少
 6. 全不对 → 重启 DSH（重启断页面，历史消息与 `$DSH_HOME` 里的状态都在）
 
-## 五、热重载做不了什么（别指望）
+## 五、客户端半侧必须「可重复求值」（2026-12-01 撞到并修好）
+
+页面开着的时候重载插件，DSH 会把**同一个 client bundle 再 eval 一次**。我们原来在文件顶层写
+`const dspTrace = ...`，第二次求值直接
+
+    Uncaught SyntaxError: Identifier 'dspTrace' has already been declared
+
+整个客户端半侧停在旧版本上（面板不报错，就是不更新），`/__boot` 里只能看到这条 window.error。
+
+修法（`lib/client.js`）：顶层改成 `var` + `window` 单例，重复求值复用同一实例、事件钩子只挂一次：
+
+    var dspTrace = (window.__dshStockPetTrace) || (() => { ... })()
+    if (window) window.__dshStockPetTrace = dspTrace
+    // addEventListener 那段加 !window.__dshStockPetHooked 守卫
+
+**教训**：客户端 bundle 里所有顶层声明都要能承受二次求值（`var` / 挂 window 单例 / 全部塞进 factory）。
+`test/client-smoke.mjs` 末尾用 `vm` 在同一个上下文里跑两遍兜住这条，
+改回 `const` 会立刻红。
+
+## 六、热重载做不了什么（别指望）
 
 - 只重跑**本插件**的 `apply`：路由、定时器、面板注册全部重来；其他插件不受影响。
 - 内存态会清空：行情缓存（`feed.cached` 回 0）、`/__boot` 轨迹、`/__client` 快照。都是只读诊断口，无妨。
@@ -68,7 +87,7 @@
 - 改 `package.json` 的 `dsh.client` 字段、改 `cordis.patch.yml` 这类「配置树形状」的改动，
   重载不一定吃得到，老实重启。
 
-## 六、真机验收脚本
+## 七、真机验收脚本
 
     node test/live-m2.mjs          # 对着运行中的实例跑 M2 手动链路（16 项），会改账本
     node test/live-m2.mjs --clean  # 跑完重置回本金
