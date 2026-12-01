@@ -81,6 +81,7 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
     lib/paths.js       $DSH_HOME 语义（只此一处拼路径）
     lib/feeds/         行情源：common.js / quote.js / eastmoney.js / tencent.js / sina.js / chain.js
     lib/feeds/kline.js 历史日线（东财 push2his；前复权日线 + 10 分钟缓存 + 失败补抓一次）
+    lib/feeds/hot.js   热门榜（东财 clist 成交额榜；三市场 + 45 秒缓存 + 只做「发现候选」，docs/21）
     lib/fx.js          静态汇率表 + 覆盖（ADR-013）
     lib/matching.js    撮合：三档 × 三市场 + 14 个拒单码（纯函数）
     lib/ledger.js      哈希账本：canonicalJson / append / verifyChain（纯函数）
@@ -134,6 +135,9 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
       面板自动展开 + 输入框聚焦；离线全绿（docs/17）
 - [x] M5 收尾（docs/19）：AI 入口收口（面板常驻「开 AI」按钮、缺项提示、温度/最大 tokens）、
       回测留档落 state.json（v1→v2 只加字段）、多币种口径开关、面板密度 A–E
+- [x] 热门榜（docs/21）：`lib/feeds/hot.js` + `GET /hot` + 面板「热门榜」段（三市场 tab / 「＋」加入自选 /
+      折叠），自选上限 20 → 40（榜单加了却加不进自选就是死路），设置页多一张「热门榜」卡；
+      离线 hot 冒烟 7 段 + host 场景十一 + client 结构断言，全绿
 - [x] 右侧窄栏返工（docs/20）：面板根钉字号、行内「名字伸缩 + 数字不缩」、`data-size` 四档、
       顶端留白改成实测、收起按钮搬进表头（老把手没有 `position:fixed`，会把面板顶下去）；
       `scripts/panel-preview.mjs` 离线量尺寸/截图，216/260/320 三档横向溢出 0

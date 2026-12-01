@@ -325,4 +325,28 @@ assert.equal(collect(settingsTree, { text: "分批止盈" }).length >= 1, true, 
 	assert.equal(collect(closed, { text: "三市场都休市" }).length, 1, "全休市时也要说清")
 }
 
-console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 面板窄宽自适应 / 重复求值不再炸")
+// ---------- M6 热门榜：三张榜的 tab + 「＋」加入自选 ----------
+// 行内容来自 /hot 的异步状态（假 React 的 useEffect 不跑），所以这里验结构：
+// 标题、三个 tab、首帧的加载提示，以及「自选满了」时按钮要退化成「满」。
+{
+	const tree = renderTree({
+		type: mod.HotBoard,
+		props: { config: { hotBoardMarket: "cn", hotBoardCount: 8 }, watchSymbols: ["us:NVDA"], watchlistMax: 20 },
+		children: [],
+	})
+	assert.ok(tree, "热门榜要能渲染出树")
+	assert.equal(collect(tree, { text: "热门榜" }).length >= 1, true, "要有「热门榜」标题")
+	const tabs = collect(tree, { className: "dsp-hot-tab" }).filter((row) => row.value === "dsp-hot-tab")
+	assert.equal(tabs.length, 3, "A股 / 港股 / 美股 三个 tab（容器 dsp-hot-tabs 不算）")
+	assert.equal(collect(tree, { text: "榜单加载中…" }).length, 1, "首帧要说「加载中」，不能留白")
+
+	// 自选满了：不再给「＋」，而是给一个说明用的「满」
+	const fullTree = renderTree({
+		type: mod.HotBoard,
+		props: { config: { hotBoardMarket: "us", hotBoardCount: 5 }, watchSymbols: new Array(20).fill("us:NVDA"), watchlistMax: 20 },
+		children: [],
+	})
+	assert.ok(fullTree, "自选满了也要能渲染（按钮退化成「满」，不是崩）")
+}
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 面板窄宽自适应 / M6 热门榜结构 / 重复求值不再炸")

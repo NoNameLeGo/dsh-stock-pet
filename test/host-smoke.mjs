@@ -17,6 +17,7 @@ process.env.DSH_HOME = tmpHome
 
 const { apply, inject, name, STAGE, DISCLAIMER } = await import("../lib/index.js")
 const { configPath, statePath } = await import("../lib/paths.js")
+const { MAX_WATCHLIST } = await import("../lib/config.js")
 
 /** 最小 res 替身：记录 status / headers / body。 */
 function makeRes() {
@@ -947,7 +948,88 @@ async function tickAndRead(handler) {
 	assert.equal(empty.code, "no-symbols")
 }
 
+// ---------- 场景十一：M6 热门榜（只用来发现候选，不碰账本） ----------
+{
+	/** clist 的 diff 行：停牌的（价格 "-"）和 0.42 元的仙股都不该出现在「热门」里。 */
+	const HOT_ROWS = [
+		{ f1: 2, f2: 494.81, f3: -7.02, f6: 21870000000, f12: "300308", f13: 0, f14: "中际旭创" },
+		{ f1: 2, f2: "-", f3: "-", f6: 0, f12: "600999", f13: 1, f14: "停牌股" },
+		{ f1: 2, f2: 0.42, f3: 3.1, f6: 900000000, f12: "01888", f13: 116, f14: "仙股" },
+		{ f1: 2, f2: 152.55, f3: 1.37, f6: 42670000000, f12: "NVDA", f13: 105, f14: "英伟达" },
+	]
+	let hotCalls = 0
+	globalThis.fetch = async (url) => {
+		const text = String(url)
+		if (!text.includes("/api/qt/clist/get")) throw new Error("unexpected url: " + text)
+		hotCalls += 1
+		return fakeResponse(JSON.stringify({ rc: 0, data: { total: HOT_ROWS.length, diff: HOT_ROWS } }))
+	}
+	const handler = makeCtx()
+
+	// 1) 过滤 + 字段：停牌与仙股不进榜，symbol 是内部形态
+	const hotRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/hot?market=cn&limit=5"), hotRes)
+	if (hotRes.out.status !== 200) console.log("[debug hot]", hotRes.out.body)
+	assert.equal(hotRes.out.status, 200, "榜单接口不该因为过滤后剩两条就报错")
+	const hot = JSON.parse(hotRes.out.body)
+	assert.equal(hot.ok, true)
+	assert.equal(hot.market, "cn")
+	assert.deepEqual(hot.items.map((item) => item.symbol), ["sz:300308", "us:NVDA"])
+	assert.equal(hot.items[0].name, "中际旭创")
+	assert.equal(hot.cached, false)
+	assert.equal(hot.error, null)
+	assert.equal(hotCalls, 1)
+
+	// 2) 45 秒缓存：同一张榜再问一次不该再出网
+	const againRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/hot?market=cn&limit=5"), againRes)
+	const again = JSON.parse(againRes.out.body)
+	assert.equal(again.cached, true, "45 秒内应该命中缓存")
+	assert.equal(hotCalls, 1)
+
+	// 3) fresh=1 穿透缓存
+	await handler(makeReq("GET", "/dsh-stock-pet/hot?market=cn&limit=5&fresh=1"), makeRes())
+	assert.equal(hotCalls, 2, "fresh=1 必须重新出网")
+
+	// 4) 认不出的市场回 cn；limit 越界被夹住
+	const oddRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/hot?market=%E7%81%AB%E6%98%9F&limit=999"), oddRes)
+	const odd = JSON.parse(oddRes.out.body)
+	assert.equal(odd.market, "cn", "认不出的市场回 cn，不抛也不空")
+	assert.equal(odd.limit, 20, "limit 上限 20")
+
+	// 5) 网络挂了：200 + 空列表 + error（面板显示一行说明，不弹错）
+	globalThis.fetch = async () => {
+		throw new Error("net-down")
+	}
+	const downRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/hot?market=hk&limit=5&fresh=1"), downRes)
+	assert.equal(downRes.out.status, 200)
+	const down = JSON.parse(downRes.out.body)
+	assert.deepEqual(down.items, [], "取不到就空列表")
+	assert.equal(down.error, "net-down", "错误原因要如实回给面板")
+
+	// 6) 快照带 limits.watchlist（面板据此判断「自选满了」）
+	globalThis.fetch = async (url) => {
+		const text = String(url)
+		if (text.includes("/api/qt/clist/get")) return fakeResponse(JSON.stringify({ rc: 0, data: { total: 0, diff: [] } }))
+		return fetchAllOk()(url)
+	}
+	const snapRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/snapshot"), snapRes)
+	const snap = JSON.parse(snapRes.out.body)
+	assert.equal(snap.limits.watchlist, MAX_WATCHLIST, "自选上限要由宿主告诉面板，别在前端写死")
+
+	// 7) 「＋」按钮做的事：POST /config 追加一只（自选就是宠物的候选池）
+	const addRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ watchlist: ["sz:300308"] })), addRes)
+	const added = JSON.parse(addRes.out.body)
+	assert.equal(added.ok, true)
+	assert.deepEqual(added.config.watchlist.map((entry) => entry.symbol), ["sz:300308"])
+	assert.equal(added.config.hotBoardEnabled, true, "热门榜默认开着")
+}
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ M5 K 线与回测（不碰真实账本，留档写进 state.json v2）/ 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ M5 K 线与回测（不碰真实账本，留档写进 state.json v2）/ M6 热门榜（过滤 + 缓存 + 降级）/ 不抛异常 / 只落 DSH_HOME")

@@ -35,6 +35,7 @@ function arg(name, fallback) {
 const width = Number(arg("width", 216))
 const scale = Number(arg("scale", 1.5))
 const hostFont = Number(arg("host-font", 15))
+const viewportHeight = Number(arg("height", 900))
 const detail = String(arg("detail", ""))
 const collapsed = Boolean(arg("collapsed", false))
 const keep = Boolean(arg("keep", false))
@@ -107,6 +108,39 @@ const FIXTURE = {
 	llm: { mode: "off", modes: [], hasApiKey: false },
 	trigger: { mode: "manual" },
 	curve: null,
+}
+
+/** 热门榜样本（真取不到时用；结构与 /hot 的响应一致）。 */
+const HOT_FIXTURE = {
+	ok: true,
+	market: "cn",
+	label: "A股",
+	limit: 8,
+	cached: false,
+	error: null,
+	items: [
+		{ symbol: "sz:300308", market: "sz", code: "300308", name: "中际旭创", price: 494.81, changePct: -7.02, turnover: 21870000000 },
+		{ symbol: "sz:300502", market: "sz", code: "300502", name: "新易盛", price: 220.92, changePct: -8.1, turnover: 21200000000 },
+		{ symbol: "sh:688256", market: "sh", code: "688256", name: "寒武纪", price: 1067.2, changePct: -6.79, turnover: 12940000000 },
+		{ symbol: "sz:002384", market: "sz", code: "002384", name: "东山精密", price: 88.19, changePct: 0.5, turnover: 14880000000 },
+		{ symbol: "sh:603986", market: "sh", code: "603986", name: "兆易创新", price: 242.63, changePct: 1.49, turnover: 14000000000 },
+	],
+}
+
+/** 取一张真榜（失败回样本）。 */
+async function loadHotBoard(origin) {
+	try {
+		const controller = new AbortController()
+		const timer = setTimeout(() => controller.abort(), 2500)
+		const res = await fetch(origin + "/dsh-stock-pet/hot?market=cn&limit=8", { signal: controller.signal })
+		clearTimeout(timer)
+		if (!res.ok) throw new Error("HTTP " + res.status)
+		const body = await res.json()
+		if (!Array.isArray(body.items)) throw new Error("bad-shape")
+		return body
+	} catch {
+		return HOT_FIXTURE
+	}
 }
 
 async function loadSnapshot() {
@@ -216,9 +250,11 @@ function buildHtml(snapshot, mock) {
 
 // ------------------------------------------------------------------ main
 const snapshot = await loadSnapshot()
+const hotBoard = await loadHotBoard(PLUGIN_ORIGIN)
 const mock = {
 	"/dsh-stock-pet/snapshot": snapshot,
 	"/dsh-stock-pet/capabilities": { ok: true, renderMode: "inline", petId: null },
+	"/dsh-stock-pet/hot": hotBoard,
 	"/dsh-stock-pet/history": { ok: true, trades: [] },
 	"/dsh-stock-pet/kline": { ok: true, bars: [] },
 	"/dsh-stock-pet/backtest": { ok: true, history: [] },
@@ -251,7 +287,7 @@ const browser = await puppeteer.launch({
 })
 try {
 	const page = await browser.newPage()
-	await page.setViewport({ width: width + mainWidth, height: 900, deviceScaleFactor: scale })
+	await page.setViewport({ width: width + mainWidth, height: viewportHeight, deviceScaleFactor: scale })
 	const problems = []
 	page.on("pageerror", (error) => problems.push(String(error)))
 	await page.goto("file:///" + htmlPath.replace(/\\/g, "/"), { waitUntil: "load" })
