@@ -400,4 +400,17 @@ assert.equal(collect(settingsTree, { text: "分批止盈" }).length >= 1, true, 
 	assert.equal(collect(codeOnly, { text: "跳过 1 · 00700 单只仓位到顶" }).length, 1, "跳过也要翻译")
 }
 
-console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 面板窄宽自适应 / M6 热门榜结构 / M6.5 查行情结果渲染 / 重复求值不再炸")
+// ---------- M6.5 面板搜索框：输入 → /lookup → 「＋」 ----------
+{
+	const tree = renderTree({ type: mod.StockSearch, props: { config: { colorScheme: "cn" }, watchSymbols: ["us:NVDA"], watchlistMax: 40 }, children: [] })
+	assert.ok(tree, "搜索框要能渲染")
+	const boxes = collect(tree, { className: "dsp-search" }).filter((row) => row.value === "dsp-search")
+	assert.equal(boxes.length, 1, "搜索框有自己的容器（dsp-search-row 不算）")
+	const input = collect(tree, { className: "dsp-input" })
+	assert.equal(input.length, 1, "要有一个输入框")
+	assert.equal(collect(tree, { text: "搜代码或名字，如 NVDA" }).length, 0, "placeholder 是属性不是文本")
+	// 首帧（还没输入）不该有「搜着呢…」或空结果提示
+	assert.equal(collect(tree, { text: "搜着呢…" }).length, 0, "没输入就安静待着")
+}
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 面板窄宽自适应 / M6 热门榜结构 / M6.5 查行情结果渲染 + 面板搜索框 / 重复求值不再炸")

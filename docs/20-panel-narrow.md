@@ -89,6 +89,29 @@ node scripts/panel-preview.mjs --width 216 --json            # 结构化指标�
 `scratch/` 是 gitignore 的临时目录；`--collapsed` 之外的默认参数每次都重写 `lib/client.js` 的副本，
 所以预览永远跟仓库同源。
 
+## 五点五、三个落点的体检（2026-12-01 补）
+
+`panel` 是主用形态（已经验过 216/260/320），另外两条一直只有「应该没问题」。这次用
+`panel-preview` 的 `--placement` 把它们都量了一遍：
+
+| 落点 | 宽度 | 结果 |
+|---|---|---|
+| `panel`（自己挤出来的窄栏） | 216 / 260 / 320 | 横向溢出 0（`sm` / `sm` / `md`） |
+| `side`（右侧浮层，180–460） | 180 / 200 / 216 / 280 / 460 | **180 时溢出 68px** → 修好后全 0（`xs`×2 / `sm` / `sm` / `lg`） |
+| 宿主自己的 `sidebar.right.pane.tab` | 220 / 260 / 300 / 340 / 380 / 440 | 全 0（`sm` / `sm` / `md` / `md` / `lg` / `lg`） |
+
+**180px 那个溢出是真空子**：浮层用的面板表头（`🐟 大肥鱼炒股` + 免责药丸 + `M5 模拟盘`）
+在 180px 里排不下，最后那截直接顶出面板右沿。修法：表头允许折行（`.dsp-panelhead`）、
+药丸可省略、`xs` 档把 `M5 模拟盘` 小标签藏掉。
+
+跑法：
+
+    node scripts/panel-preview.mjs --placement side --width 180
+    node scripts/panel-preview.mjs --placement tab  --width 340   # 宿主宽度由它自己定，这里只是模拟
+
+> `tab` 模式会走 `sidebarRightTabs` 服务（boot 里打了个最小的桩），
+> 没有那个桩 `registerSideTab` 会直接降级返回，`pane.tab` 永远测不到 —— 这一点也记一笔。
+
 ## 六、已知限制 / 下一步
 
 - 预览用的是迷你 React（只支持 `useState/useEffect/useRef`），交互（点按钮、拖动把手）

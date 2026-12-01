@@ -91,5 +91,7 @@
 
     node test/live-m2.mjs          # 对着运行中的实例跑 M2 手动链路（16 项），会改账本
     node test/live-m2.mjs --clean  # 跑完重置回本金
+    node test/live-m5.mjs          # M5：真日线 + 真回测（只读）
+    node test/live-m6.mjs          # M6/M6.5：热门榜 + 搜索 + 说一句查行情（22 项，只读，不动账本）
 
 第一次它就会先查 `stage`：如果还是 `M1-market`，说明 profile 里跑的是旧代码，回路没走通。

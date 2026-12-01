@@ -137,6 +137,10 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
       面板自动展开 + 输入框聚焦；离线全绿（docs/17）
 - [x] M5 收尾（docs/19）：AI 入口收口（面板常驻「开 AI」按钮、缺项提示、温度/最大 tokens）、
       回测留档落 state.json（v1→v2 只加字段）、多币种口径开关、面板密度 A–E
+- [x] 面板**搜索框** + 三个落点体检 + 真机脚本（2026-12-01）：热门榜上面加一条搜索框
+      （`GET /lookup`，420ms 防抖，结果带「＋加入自选」）；`panel-preview` 加 `--placement side|tab`，
+      把 `side` 180–460、宿主 `pane.tab` 220–440 全部量过（修掉浮层 180px 时表头溢出 68px 的真 bug）；
+      `test/live-m6.mjs` 22 项只读真机检查（热门榜/搜索/查行情零 token）
 - [x] 说一句也能**查行情**（docs/22）：`lib/lookup.js` 先把「查一下 XXX」和「买一手 XXX」分开，
       查行情走 `answerQuoteQuery`（自选内命中 → 东财 suggest 搜名字 → 拉一次真行情），
       **零 token、不动账本**；面板输入框 AI 关着也有，结果那一行带「＋」可一键加自选；

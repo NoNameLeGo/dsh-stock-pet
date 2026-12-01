@@ -40,6 +40,14 @@ const detail = String(arg("detail", ""))
 const collapsed = Boolean(arg("collapsed", false))
 /** --lookup：把决策卡换成一张「查行情」回来的结果（看 .dsp-look 那一行长什么样）。 */
 const lookupDemo = Boolean(arg("lookup", false))
+/**
+ * --placement panel|side|tab：面板落点。
+ *   panel = 自己挤出来的右侧窄栏（宽 160–320，宿主不受影响）
+ *   side  = 右侧浮层（宽 180–460）
+ *   tab   = 宿主自己的 sidebar.right.pane.tab（**宽度由宿主给**，用来量这条没量过的路）
+ */
+const placementArg = String(arg("placement", "panel"))
+const placement = ["side", "tab"].includes(placementArg) ? placementArg : "panel"
 const keep = Boolean(arg("keep", false))
 const asJson = Boolean(arg("json", false))
 const outFile = path.join(SCRATCH, String(arg("out", "panel-" + width + ".png")).replace(/^.*[\\/]/, ""))
@@ -227,7 +235,8 @@ function findPuppeteer() {
 function buildHtml(snapshot, mock) {
 	const config = { ...(snapshot.config || {}) }
 	config.panelWidth = width
-	config.tickerPlacement = "panel"
+	config.sidePanelWidth = width
+	config.tickerPlacement = placement
 	if (detail) config.panelDetail = detail
 	// --collapsed：以「收起成把手」的状态开场（看把手位置对不对）
 	config.sidePanelPinned = !collapsed
@@ -251,12 +260,13 @@ function buildHtml(snapshot, mock) {
     font-size:${hostFont}px;color:#7e7e8c}
   #overlaywrap{position:absolute;top:50px;left:0;right:0;bottom:0;transform:translateZ(0)}
   #mount{position:absolute;inset:0}
+  ${placement === "tab" ? "#overlaywrap{background:#141419;padding:10px} #mount{position:relative;inset:auto;width:" + width + "px}" : ""}
 </style></head>
 <body>
   <header id="bar">— ☐ ✕</header>
   <div id="root">这里是宿主的主界面（占位）。面板应该只吃掉右边那一条，且从标题栏下沿开始。</div>
   <div id="overlaywrap"><div id="mount"></div></div>
-  <script>window.__DSP_HARNESS = ${JSON.stringify({ mock })};</script>
+  <script>window.__DSP_HARNESS = ${JSON.stringify({ mock, placement })};</script>
   <script>window.__ModuleLoader__ = { load(definition) { window.__dspDef = definition } };</script>
   <script src="./client.js"></script>
   <script src="./panel-preview-boot.js"></script>
@@ -289,10 +299,10 @@ const mock = {
 mkdirSync(SCRATCH, { recursive: true })
 copyFileSync(path.join(ROOT, "lib", "client.js"), path.join(SCRATCH, "client.js"))
 copyFileSync(path.join(HERE, "panel-preview-boot.js"), path.join(SCRATCH, "panel-preview-boot.js"))
-const htmlPath = path.join(SCRATCH, "preview-" + width + ".html")
+const htmlPath = path.join(SCRATCH, "preview-" + placement + "-" + width + ".html")
 const html = buildHtml(snapshot, { ...mock, "/dsh-stock-pet/snapshot": {
 		...snapshot,
-		config: { ...(snapshot.config || {}), panelWidth: width, tickerPlacement: "panel", sidePanelPinned: !collapsed, ...(detail ? { panelDetail: detail } : {}) },
+		config: { ...(snapshot.config || {}), panelWidth: width, sidePanelWidth: width, tickerPlacement: placement, sidePanelPinned: !collapsed, ...(detail ? { panelDetail: detail } : {}) },
 		...(lookupDemo ? { decision: LOOKUP_DECISION } : {}),
 	} })
 writeFileSync(htmlPath, html)
@@ -342,5 +352,5 @@ try {
 	await browser.close()
 	// scratch/ 是 gitignore 的临时目录：client.js / boot.js / preview-*.html 原样留着，
 	// 想手动打开页面看效果就直接双击那个 html（不用再跑一遍脚本）
-	if (keep) console.log("[preview] 页面：scratch/preview-" + width + ".html")
+	if (keep) console.log("[preview] 页面：scratch/preview-" + placement + "-" + width + ".html")
 }

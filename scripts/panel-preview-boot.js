@@ -189,7 +189,8 @@
 	}
 
 	function collectMetrics() {
-		const dock = document.querySelector(".dsp-dock") || document.querySelector(".dsp-float")
+		// tab 落点没有 .dsp-dock/.dsp-float（宿主给的是裸 StockPanel），退到 .dsp-wrap 量
+		const dock = document.querySelector(".dsp-dock") || document.querySelector(".dsp-float") || document.querySelector(".dsp-wrap")
 		const wrap = document.querySelector("[data-narrow]")
 		const rows = Array.from(document.querySelectorAll(".dsp-qrow"))
 		const handle = document.querySelector(".dsp-handle")
@@ -246,7 +247,8 @@
 		const exports = definition.factory(require)
 		const registrations = {}
 		const ctx = {
-			get: () => undefined,
+			// 宿主真有这个服务；没有它 registerSideTab 会直接降级返回，pane.tab 就永远测不到
+			get: (serviceName) => (serviceName === "sidebarRightTabs" ? { register: () => () => {} } : undefined),
 			effect: (fn) => {
 				try {
 					if (typeof fn === "function") fn()
@@ -272,9 +274,12 @@
 			},
 		}
 		exports.apply(ctx)
-		const list = registrations["shell.overlay"]
+		// 落点选择：panel / side 走 shell.overlay（自带 fixed 定位）；
+		// tab 走宿主自己的 sidebar.right.pane.tab（宽度由宿主给，没有 fixed 定位）
+		const wantTab = H.placement === "tab"
+		const list = registrations[wantTab ? "sidebar.right.pane.tab" : "shell.overlay"]
 		if (!list || !list.length) {
-			window.__dspBootError = "shell.overlay 没注册上"
+			window.__dspBootError = (wantTab ? "sidebar.right.pane.tab" : "shell.overlay") + " 没注册上"
 			return
 		}
 		rootFactory = list[0]
