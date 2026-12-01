@@ -483,7 +483,7 @@ const originalFetch = globalThis.fetch
 	const read = JSON.parse(readRes.out.body)
 	assert.equal(read.ok, true)
 	assert.equal(read.last.id, run.decision.id)
-	assert.equal(read.strategies.length, 5, "面板下拉要有五个预设策略")
+	assert.equal(read.strategies.length, 7, "面板下拉要有七个预设策略（含再平衡 / 分批止盈）")
 
 	// 6) 快照里顺手带最近一条决策（面板一屏够用）
 	const snapRes = makeRes()
@@ -687,7 +687,59 @@ async function tickAndRead(handler) {
 	assert.equal(JSON.parse(verifyRes.out.body).chain.ok, true, "卖单也走同一条哈希链")
 }
 
+// ---------- 场景九：M4 收尾 —— 目标仓位再平衡 / 分批止盈（卖出型策略）----------
+{
+	globalThis.fetch = fetchAllOk()
+	const handler = makeCtx()
+
+	// 1) 先铺一层底仓（场景八把仓位清空了），再关掉止损，免得这轮被风控抢走卖单
+	const seedCfg = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ stopLossPct: 0, takeProfitPct: 0, strategy: "dca" })), seedCfg)
+	const seedRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({})), seedRes)
+	assert.ok(JSON.parse(seedRes.out.body).decision.accepted.length >= 1, "先得有点持仓才谈得上再平衡")
+
+	// 2) 目标仓位压到 1%：现持仓（每只约 5000 元）立刻变成超配 → 该卖出
+	const rebalCfg = makeRes()
+	await handler(
+		makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ targetPositionPct: 1, rebalanceBandPct: 0, strategy: "rebalance" })),
+		rebalCfg,
+	)
+	const rebalConfig = JSON.parse(rebalCfg.out.body)
+	assert.equal(rebalConfig.ok, true)
+	assert.equal(rebalConfig.config.targetPositionPct, 1, "新配置字段要能落盘并读回")
+
+	const rebalRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({})), rebalRes)
+	const rebal = JSON.parse(rebalRes.out.body)
+	assert.equal(rebal.ok, true)
+	assert.equal(rebal.decision.strategyId, "rebalance")
+	assert.equal(rebal.decision.intents[0].side, "sell", "再平衡必须把卖单排在买单前面（回笼的钱才算得进去）")
+	assert.ok(rebal.decision.accepted.some((row) => row.side === "sell"), "超配的持仓应当真的卖出")
+	assert.equal(rebal.decision.model, "builtin", "预设策略永远是 builtin，零 token")
+
+	// 3) 分批止盈：浮盈没到第一档就一单不出，但要说人话
+	const tierCfg = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ tierStepPct: 10, tierSellPct: 34 })), tierCfg)
+	const tierRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/decide", JSON.stringify({ strategy: "tiered" })), tierRes)
+	const tier = JSON.parse(tierRes.out.body)
+	assert.equal(tier.decision.strategyId, "tiered")
+	assert.equal(tier.decision.intents.length, 0, "刚买完还没涨到第一档，不该卸货")
+	assert.match(tier.decision.comment, /档位|落袋/, "没动手也要给一句能看懂的话")
+
+	// 4) 账本记的是策略名，别混进风控
+	const rebalHistory = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/history?limit=80"), rebalHistory)
+	const trades = JSON.parse(rebalHistory.out.body).trades
+	assert.ok(trades.some((row) => row.strategyId === "rebalance" && row.side === "sell"), "账本要记住这是再平衡的卖单")
+
+	const verifyRebal = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/verify"), verifyRebal)
+	assert.equal(JSON.parse(verifyRebal.out.body).chain.ok, true, "新增的卖出路径照样在哈希链上")
+}
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 不抛异常 / 只落 DSH_HOME")

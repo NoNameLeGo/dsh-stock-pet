@@ -184,4 +184,33 @@ console.log("11. 码表封闭：护栏只吐 DROP_CODES 里有的码")
 	assert.ok(result.dropped.length >= 4)
 }
 
-console.log("intent-smoke OK：schema 收口 / 自选 / 去重 / 数量上限 / 单只仓位 / 现金顺序裁剪 / 卖空 / 整手预检")
+console.log("12. 同一轮卖出回笼的钱能供后面的买单用（再平衡靠这条才能先减后补）")
+{
+	// 200 股 NVDA × 150 × 7.2 = 216000 CNY 市值；现金只剩 1000
+	const holdings = { "us:NVDA": { qty: 200, avgCost: 100 } }
+	const poor = { cash: { CNY: 1000, USD: 0, HKD: 0 }, holdings }
+	const result = guard(
+		[
+			{ symbol: "us:NVDA", side: "sell", qty: 100 }, // 回笼 ≈ 108000 CNY（折 99.5%）
+			{ symbol: "us:AAPL", side: "buy", notional: 10000 }, // ≈ 72000 CNY，纯靠卖出的钱
+		],
+		{ account: account(poor), nav: 400000 },
+	)
+	assert.equal(result.intents.length, 2, "先卖后买要都能过闸")
+	assert.equal(result.intents[0].side, "sell")
+	assert.equal(result.intents[1].side, "buy")
+	assert.ok(Math.abs(result.intents[1].notional - 10000) < 0.01, "有钱就按原额买，实际 " + result.intents[1].notional)
+
+	// 反证：把买单放在卖单前面，只算账上那 1000 → 同一个买意被打到 138.89 USD
+	const reversed = guard(
+		[
+			{ symbol: "us:AAPL", side: "buy", notional: 10000 },
+			{ symbol: "us:NVDA", side: "sell", qty: 100 },
+		],
+		{ account: account(poor), nav: 400000 },
+	)
+	const reversedBuy = reversed.intents.find((row) => row.side === "buy")
+	assert.ok(reversedBuy && reversedBuy.notional < 200, "顺序敏感是刻意的：买单先算就只能买到一点点，实际 " + reversedBuy?.notional)
+}
+
+console.log("intent-smoke OK：schema 收口 / 自选 / 去重 / 数量上限 / 单只仓位 / 现金顺序裁剪 / 卖空 / 整手预检 / 卖出回笼")
