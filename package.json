@@ -30,7 +30,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "test": "node test/feed-smoke.mjs && node test/matching-smoke.mjs && node test/ledger-smoke.mjs && node test/intent-smoke.mjs && node test/strategies-smoke.mjs && node test/llm-smoke.mjs && node test/trigger-smoke.mjs && node test/risk-smoke.mjs && node test/pet-smoke.mjs && node test/host-smoke.mjs && node test/client-smoke.mjs",
+    "test": "node test/feed-smoke.mjs && node test/matching-smoke.mjs && node test/ledger-smoke.mjs && node test/intent-smoke.mjs && node test/strategies-smoke.mjs && node test/llm-smoke.mjs && node test/trigger-smoke.mjs && node test/risk-smoke.mjs && node test/pet-smoke.mjs && node test/kline-smoke.mjs && node test/backtest-smoke.mjs && node test/host-smoke.mjs && node test/client-smoke.mjs",
     "test:feed": "node test/feed-smoke.mjs",
     "test:matching": "node test/matching-smoke.mjs",
     "test:ledger": "node test/ledger-smoke.mjs",
@@ -40,10 +40,13 @@
     "test:trigger": "node test/trigger-smoke.mjs",
     "test:risk": "node test/risk-smoke.mjs",
     "test:pet": "node test/pet-smoke.mjs",
+    "test:kline": "node test/kline-smoke.mjs",
+    "test:backtest": "node test/backtest-smoke.mjs",
     "test:host": "node test/host-smoke.mjs",
     "test:client": "node test/client-smoke.mjs",
     "test:live": "node test/live-quotes.mjs",
-    "test:live:m2": "node test/live-m2.mjs"
+    "test:live:m2": "node test/live-m2.mjs",
+    "test:live:m5": "node test/live-m5.mjs"
   },
   "dsh": {
     "bundle": {

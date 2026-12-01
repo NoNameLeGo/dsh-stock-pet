@@ -197,4 +197,52 @@ assert.equal(mod.formatSignedMoney(0, "CNY"), "¥0.00", "零不带 +")
 	assert.equal(sandbox.window.__dshStockPetHooked, true, "事件钩子只挂一次（单例标记）")
 }
 
-console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / 重复求值不再炸")
+
+// ---------- M5：手写 SVG 的几何（不引图表库，所以坐标必须自己算对） ----------
+assert.equal(typeof mod.sparkPoints, "function", "客户端应导出 sparkPoints")
+assert.equal(typeof mod.klineGeometry, "function", "客户端应导出 klineGeometry")
+
+// 折线：点数要对得上，且全部落在 viewBox 里
+{
+	const points = mod.sparkPoints([100, 120, 90, 130], 180, 44, 3)
+	const list = points.split(" ").map((pair) => pair.split(",").map(Number))
+	assert.equal(list.length, 4, "四个数应该出四个点")
+	for (const [x, y] of list) {
+		assert.ok(x >= 3 && x <= 177, "x 要落在左右内边距之间，实得 " + x)
+		assert.ok(y >= 3 && y <= 41, "y 要落在上下内边距之间，实得 " + y)
+	}
+	// 最高价在屏幕上必须是最上面（y 最小），最低价最下面
+	const ys = list.map((pair) => pair[1])
+	assert.equal(ys.indexOf(Math.min(...ys)), 3, "130 是最大值，应该画在最上方")
+	assert.equal(ys.indexOf(Math.max(...ys)), 2, "90 是最小值，应该画在最下方")
+	assert.equal(mod.sparkPoints([100]), "", "只有一个点画不出线，返回空串")
+	assert.equal(mod.sparkPoints([]), "", "空数组返回空串")
+	assert.equal(mod.sparkPoints(null), "", "非数组也不许炸")
+	// 全是同一个值时不能除零（否则会出一个 NaN 坐标把整条线毁掉）
+	const flat = mod.sparkPoints([5, 5, 5])
+	assert.ok(flat.length > 0 && !flat.includes("NaN"), "等值序列不能出 NaN：" + flat)
+	// 混进 null / NaN 的点要被丢掉，不能污染曲线
+	assert.equal(mod.sparkPoints([1, null, Number.NaN, 3]).split(" ").length, 2, "坏值应被过滤")
+}
+
+// K 线：一根 bar 一组几何，涨跌标记与上下影线要对
+{
+	const bars = [
+		{ date: "d1", open: 10, close: 12, high: 13, low: 9 },
+		{ date: "d2", open: 12, close: 11, high: 12.5, low: 10.5 },
+	]
+	const geometry = mod.klineGeometry(bars, 180, 44, 2)
+	assert.equal(geometry.length, 2)
+	assert.equal(geometry[0].up, true, "收盘高于开盘 = 涨")
+	assert.equal(geometry[1].up, false, "收盘低于开盘 = 跌")
+	for (const bar of geometry) {
+		assert.ok(bar.wickTop <= bar.top + 0.01, "上影线的顶不能低于实体顶")
+		assert.ok(bar.wickBottom >= bar.top + bar.bodyH - 0.01, "下影线的底不能高于实体底")
+		assert.ok(bar.bodyH >= 0.8, "实体再薄也要留 0.8 的可见高度")
+		assert.ok(bar.x > 0 && bar.x < 180, "x 要落在画布内")
+	}
+	assert.deepEqual(mod.klineGeometry([]), [], "没有 bar 就是空数组")
+	assert.deepEqual(mod.klineGeometry([{ close: 0, high: 0, low: 0 }]), [], "停牌（全是 0）的 bar 要丢掉")
+}
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 重复求值不再炸")

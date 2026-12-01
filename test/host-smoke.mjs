@@ -830,7 +830,102 @@ async function tickAndRead(handler) {
 	assert.equal(JSON.parse(snapPending.out.body).pendingPrompt, null, "快照里也要带这个字段")
 }
 
+// ---------- 场景 N：M5 回测（同一撮合器喂历史日线，绝不写盘） ----------
+{
+	/** 造一段日线（跳过周末），按 secid 现编 —— 历史日线的形状就是 klines: ["日期,开,收,高,低,量,额,幅"]。 */
+	const klineBars = (count = 130, price = 100) => {
+		const rows = []
+		const cursor = new Date("2026-06-01T00:00:00Z")
+		let value = price
+		let i = 0
+		while (rows.length < count) {
+			cursor.setUTCDate(cursor.getUTCDate() + 1)
+			const day = cursor.getUTCDay()
+			if (day === 0 || day === 6) continue
+			value *= 1 + 0.002 + Math.sin(i / 5) * 0.012
+			i += 1
+			const date = cursor.toISOString().slice(0, 10)
+			const close = Math.round(value * 100) / 100
+			const open = Math.round(value * 0.998 * 100) / 100
+			const high = Math.round(value * 1.01 * 100) / 100
+			const low = Math.round(value * 0.99 * 100) / 100
+			rows.push([date, open, close, high, low, 1000, close * 1000, 1.2].join(","))
+		}
+		return rows
+	}
+	globalThis.fetch = async (url) => {
+		const text = String(url)
+		if (text.includes("push2his.eastmoney.com")) {
+			const secid = new URL(text).searchParams.get("secid") || "1.000000"
+			return fakeResponse(JSON.stringify({ rc: 0, data: { code: secid.split(".")[1], name: "假股票", klines: klineBars() } }))
+		}
+		if (text.includes("push2.eastmoney.com")) {
+			const secids = new URL(text).searchParams.get("secids")?.split(",") ?? []
+			const diff = secids.map((secid) => FAKE_ROWS[secid]).filter(Boolean)
+			return fakeResponse(JSON.stringify({ rc: 0, data: { total: diff.length, diff } }))
+		}
+		throw new Error("unexpected url: " + text)
+	}
+	const handler = makeCtx()
+
+	// 1) K 线缩略图：紧凑字段 + 按天数裁
+	const klineRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/kline?days=30"), klineRes)
+	assert.equal(klineRes.out.status, 200)
+	const kline = JSON.parse(klineRes.out.body)
+	assert.equal(kline.ok, true)
+	const symbols = Object.keys(kline.bars)
+	assert.ok(symbols.length >= 3, "自选里的票都该有 K 线：" + JSON.stringify(kline.errors))
+	for (const symbol of symbols) {
+		const bars = kline.bars[symbol]
+		assert.ok(bars.length > 0 && bars.length <= 30, "天数要被裁到请求值")
+		assert.deepEqual(Object.keys(bars[0]).sort(), ["close", "date", "high", "low", "open"], "缩略图只回五个字段")
+		assert.ok(bars[0].close > 0)
+	}
+
+	// 2) 回测：跑得通、账本是绿的、曲线点数 = 交易日数
+	const beforeRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/portfolio"), beforeRes)
+	const navBefore = JSON.parse(beforeRes.out.body).account.nav
+
+	const runRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/backtest", JSON.stringify({ strategyId: "idle", days: 30 })), runRes)
+	assert.equal(runRes.out.status, 200)
+	const run = JSON.parse(runRes.out.body)
+	assert.equal(run.ok, true, "回测该成功：" + JSON.stringify(run.message))
+	assert.equal(run.days, 30)
+	assert.equal(run.result.days, 30)
+	assert.equal(run.result.curve.length, 30)
+	assert.equal(run.result.ledger.chainOk, true, "回测用的必须是同一本哈希账本")
+	assert.equal(run.result.metrics.trades, 0, "躺平策略不该成交")
+	assert.ok(run.result.metrics.benchmarkReturnPct !== null, "要算等权躺平的基准")
+	assert.equal(run.disclaimer, "纯娱乐模拟盘 · 无真实交易功能")
+	assert.match(run.note, /零 token/, "回测不消耗 token 这件事要说给前端听")
+
+	// 3) 回测**绝不碰真实账本**（ADR-008 / 运行边界：回测用独立账户与独立账本）
+	const afterRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/portfolio"), afterRes)
+	assert.equal(JSON.parse(afterRes.out.body).account.nav, navBefore, "回测跑完，模拟盘的净值一分都不能动")
+
+	// 4) 上一次的结果留在内存里，刷新不必重跑
+	const lastRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/backtest"), lastRes)
+	const last = JSON.parse(lastRes.out.body)
+	assert.equal(last.ok, true)
+	assert.ok(last.last, "跑过一次之后要能取回结果")
+	assert.equal(last.last.days, 30)
+	assert.ok(last.kline.cached >= 1, "日线缓存要能自检")
+
+	// 5) 自选为空时明确回 no-symbols，不是 500
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ watchlist: [], market: { us: false, cn: false, hk: false } })), makeRes())
+	const emptyRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/backtest", JSON.stringify({ days: 10 })), emptyRes)
+	const empty = JSON.parse(emptyRes.out.body)
+	assert.equal(empty.ok, false)
+	assert.equal(empty.code, "no-symbols")
+}
+
 globalThis.fetch = originalFetch
 fs.rmSync(tmpHome, { recursive: true, force: true })
 
-console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ 不抛异常 / 只落 DSH_HOME")
+console.log("host-smoke OK：M1 路由 / 配置读写归一化 / 行情降级不空白 / 三市场时段 / M2 撮合账本出入金 / M3 决策（dryRun + 真跑）/ M3.5 模型决策（session + 只让它说 + 额度 + 解析失败重试）/ M4 触发状态 + 止盈止损卖出 / M4 收尾 再平衡 + 分批止盈 / 自然语言下单（AI 没开就回绝）/ M5 K 线与回测（不碰真实账本）/ 不抛异常 / 只落 DSH_HOME")
