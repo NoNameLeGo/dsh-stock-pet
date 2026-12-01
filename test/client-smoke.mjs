@@ -379,6 +379,25 @@ assert.equal(collect(settingsTree, { text: "分批止盈" }).length >= 1, true, 
 	// AI 关着也要有输入框 —— 查行情不花 token，不能连入口都没有
 	const inputCard = renderTree({ type: mod.DecisionCard, props: { decision: null, config: { llmMode: "off" }, llm: { mode: "off" } }, children: [] })
 	assert.equal(collect(inputCard, { className: "dsp-input" }).length >= 1, true, "AI 关着也要能输入（查行情不需要模型）")
+
+	// 拒单要给人话，不是把 too-small 这种码甩给用户（用户 2026-12-01 问过「这个被拒是啥意思」）
+	const rejectCard = renderTree({
+		type: mod.DecisionCard,
+		props: {
+			decision: { accepted: [], rejected: [{ symbol: "us:TSLA", code: "too-small", message: "金额太小，连一手都凑不齐" }], dropped: [] },
+			config: { llmMode: "off" },
+			llm: { mode: "off" },
+		},
+		children: [],
+	})
+	assert.equal(collect(rejectCard, { text: "被拒 1 · TSLA 金额太小，连一手都凑不齐" }).length, 1, "拒单行要显示人话原因")
+	const codeOnly = renderTree({
+		type: mod.DecisionCard,
+		props: { decision: { accepted: [], rejected: [{ symbol: "sh:600519", code: "too-small" }], dropped: [{ symbol: "hk:00700", code: "position-cap" }] }, config: { llmMode: "off" }, llm: { mode: "off" } },
+		children: [],
+	})
+	assert.equal(collect(codeOnly, { text: "被拒 1 · 600519 金额凑不齐一手" }).length, 1, "宿主没给 message 也要有一句人话")
+	assert.equal(collect(codeOnly, { text: "跳过 1 · 00700 单只仓位到顶" }).length, 1, "跳过也要翻译")
 }
 
 console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 面板窄宽自适应 / M6 热门榜结构 / M6.5 查行情结果渲染 / 重复求值不再炸")
