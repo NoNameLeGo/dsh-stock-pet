@@ -33,6 +33,9 @@ const reactStub = {
 	useEffect() {},
 	useCallback: (fn) => fn,
 	useMemo: (fn) => fn(),
+	useRef(value) {
+		return { current: value ?? null }
+	},
 }
 
 const mod = loaded[0].factory((id) => {
@@ -262,6 +265,14 @@ function renderTree(node) {
 	}
 	return { tag: node.type, props: node.props ?? {}, children: (node.children ?? []).map(renderTree) }
 }
+function hasProp(tree, key, value) {
+	if (tree === null || tree === undefined) return false
+	if (Array.isArray(tree)) return tree.some((node) => hasProp(node, key, value))
+	if (typeof tree === "string") return false
+	if (tree.props?.[key] === value) return true
+	return tree.children.some((node) => hasProp(node, key, value))
+}
+
 function collect(tree, test, out = []) {
 	if (tree === null || tree === undefined) return out
 	if (typeof tree === "string") {
@@ -294,4 +305,24 @@ assert.equal(collect(settingsTree, { className: "dsp-sectitle" }).length, 0, "�
 assert.equal(collect(settingsTree, { text: "E：+ 回测快进" }).length, 1, "面板密度要到 E")
 assert.equal(collect(settingsTree, { text: "分批止盈" }).length >= 1, true, "七个策略都要列出来")
 
-console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 重复求值不再炸")
+// ---------- 面板宽度自适应（< 300px 走窄布局） ----------
+// 216px 的右侧窄栏里，「🐟 大肥鱼决策 · 定投」和「让它动一手」同行会被挤成两行，
+// 三个市场并排的行情行也会拐成两三行 —— 所以面板必须先量宽度再决定排版。
+{
+	const narrowTree = renderTree({ type: mod.StockPanel, props: { hideHeader: true, narrow: true }, children: [] })
+	assert.equal(hasProp(narrowTree, "data-narrow", "true"), true, "窄面板要在根节点打 data-narrow")
+	assert.equal(collect(narrowTree, { className: "dsp-decide" }).length >= 1, true, "窄面板也要有决策卡")
+
+	const wideTree = renderTree({ type: mod.StockPanel, props: { hideHeader: true, narrow: false }, children: [] })
+	assert.equal(hasProp(wideTree, "data-narrow", "false"), true, "宽面板不打窄标")
+
+	const markets = { us: { open: true, label: "交易中" }, cn: { open: false, label: "已收盘" }, hk: { open: false, label: "已收盘" } }
+	const narrowLine = renderTree({ type: mod.MarketLine, props: { markets, narrow: true }, children: [] })
+	assert.equal(collect(narrowLine, { text: "开市中 · 美股" }).length, 1, "窄的时候只报谁开着")
+	const wideLine = renderTree({ type: mod.MarketLine, props: { markets, narrow: false }, children: [] })
+	assert.equal(collect(wideLine, { text: "沪深 ○ 已收盘" }).length, 1, "宽的时候三个市场都列出来")
+	const closed = renderTree({ type: mod.MarketLine, props: { markets: { us: { open: false, label: "休市" }, cn: { open: false, label: "休市" }, hk: { open: false, label: "休市" } }, narrow: true }, children: [] })
+	assert.equal(collect(closed, { text: "三市场都休市" }).length, 1, "全休市时也要说清")
+}
+
+console.log("client-smoke OK：bundle 截获 / 3 槽位注册 / 槽位缺失安静降级 / 气泡情绪映射 / 行情格式化与切分 / 账本金额格式化 / M5 SVG 几何（折线 + K 线）/ 设置页分组渲染 / 面板窄宽自适应 / 重复求值不再炸")
