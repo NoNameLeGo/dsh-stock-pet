@@ -24,3 +24,8 @@ Thumbs.db
 # 运行期状态（不该入库，真实落盘位置在 $DSH_HOME/dsh-stock-pet/）
 .sandbox/
 scratch/
+
+# 本机诊断产物（DSH 客户端模块图 dump、含绝对路径；不是源码，别入库）
+.graph.json
+*.graph.json
+.tmp/

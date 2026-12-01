@@ -64,9 +64,11 @@ DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
 
 ## 仓库位置
 
-- 本地：<workspace>\dsh-stock-pet
-- 父仓库 <workspace> 已忽略本目录（容器仓，无 remote）
-- **本仓库 remote 待定**：等你给出 GitHub 地址后补 git remote add origin
+- GitHub：**待建**（远端还没配；发布前请先过一遍仓库里的定位说明与 `docs/05-handoff.md` 的运行边界）
+- 装进 DSH：`node scripts/install-profile.mjs --apply`（建 junction，与仓库实时同源）
+
+> 说明：本仓库只包含插件源码与文档。**不包含任何账号数据**（模拟盘账本在
+> `$DSH_HOME/dsh-stock-pet/state.json`，本就落在仓库外），也不包含任何 API key。
 
 ## Quick start
 
