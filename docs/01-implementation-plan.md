@@ -252,7 +252,7 @@ LLM 只产出 intent，撮合记账一行都不碰。
    常驻「模拟盘 · 不构成投资建议」，声明无关闭开关
 4. 拖垮会话 —— 网络全在 host，超时 3s，失败只降级
 5. dsh-pet 偶然契约 —— 探测 + 降级
-6. 本机存在两个 home 目录痕迹（%USERPROFILE%\.dsh 与 <workspace>\.dsh）—— 一律走 $DSH_HOME
+6. 本机历史上出现过两个 home 目录痕迹（家目录下的 `.dsh` 与工作区下的 `.dsh`）—— 一律走 $DSH_HOME
 
 ## 13. 里程碑
 

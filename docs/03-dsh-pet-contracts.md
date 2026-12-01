@@ -1,8 +1,8 @@
 # 03 · dsh-pet 接口与 DSH 插件契约（取证）
 
 取证对象：
-- dsh-pet：%USERPROFILE%\.dsh\profiles\desktop\node_modules\dsh-pet（@0.4.9）
-- DSH 安装态：<dsh-install>\resources\app.asar\dsh\node_modules\@deepseek-ai\<pkg>
+- dsh-pet：`<DSH_HOME>\profiles\desktop\node_modules\dsh-pet`（@0.4.9）
+- DSH 安装态：<DSH 安装目录>\resources\app.asar\dsh\node_modules\@deepseek-ai\<pkg>
   （注意：该 checkout **没有 AGENTS.md，也没有 packages/**，不是源码 checkout；
    ASAR 是 Electron 归档，需按 asar 头解析只读取证）
 

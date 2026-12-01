@@ -1,6 +1,6 @@
 # 05 · 接手须知（给新会话看的第一份）
 
-> 如果你是在 <workspace>\dsh-stock-pet 下新开的会话，先读这一页，再读 docs/01。
+> 如果你是在本仓库目录下新开的会话，先读这一页，再读 docs/01。
 
 ## 一分钟现状
 
@@ -150,9 +150,9 @@
 ## 本机环境速查
 
 - Node v24.12.0 / pnpm 10.33.3
-- DSH_HOME = %USERPROFILE%\.dsh，profile = desktop
+- DSH_HOME = %USERPROFILE%\.dsh（Windows 家目录下），profile = desktop
 - dsh-pet@0.4.9 在 profiles/desktop/node_modules/dsh-pet
 - DSH 安装态（不是源码 checkout，无 AGENTS.md 无 packages/）：
-  <dsh-install>\resources\app.asar\dsh\node_modules\@deepseek-ai\<pkg>
+  <DSH 安装目录>\resources\app.asar\dsh\node_modules\@deepseek-ai\<pkg>
 - 参考一个零构建插件的产物形状：profiles/desktop/node_modules/dsh-effort-slider
 - 测试：`npm test`（离线三段）/ `npm run test:live`（真机出网，会打三家行情源）

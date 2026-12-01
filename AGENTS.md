@@ -29,7 +29,7 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
 
 ### 嵌套 Git 仓库结构
 
-    <workspace>\                 <- 父目录 Git 仓库（本地，无 remote，纯容器）
+    <工作区>\                       <- 父目录 Git 仓库（个人工作区，本地无 remote）
     ├── .gitignore                   <- 已忽略所有子项目和工具链配置
     ├── dsh-stock-pet\              <- 本项目，独立 Git 仓库
     │   └── .git
@@ -37,7 +37,7 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
 
 关键约束：
 
-1. 父目录 <workspace> 是个人 AI Agent 工作区根目录，**不应推送到任何 remote**
+1. 父目录是个人 AI Agent 工作区根目录，**不应推送到任何 remote**
 2. 本项目是独立仓库，remote 待定（尚未配置 origin）
 3. 子项目目录在父仓库中被 .gitignore 忽略，**父仓库 git status 应保持干净**：本项目不得往父仓
    新增任何改动，新文件一律落在本仓库目录内。父仓当前残留的历史未清理项（与本项目无关）由用户
@@ -49,9 +49,9 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
 ## 开发环境（本机实测）
 
 - Node v24.12.0 / pnpm 10.33.3（pnpm 由 DSH 自带）
-- DSH_HOME = %USERPROFILE%\.dsh，profile = desktop
-- dsh-pet@0.4.9 已装：%USERPROFILE%\.dsh\profiles\desktop\node_modules\dsh-pet
-- DSH 安装态在 <dsh-install>\resources\app.asar\dsh\
+- DSH_HOME = %USERPROFILE%\.dsh（Windows 家目录下），profile = desktop
+- dsh-pet@0.4.9 已装：`<DSH_HOME>\profiles\desktop\node_modules\dsh-pet`
+- DSH 安装态在 <DSH 安装目录>\resources\app.asar\dsh\
   - 注意：那里**没有 AGENTS.md 也没有 packages/**（不是源码 checkout），
     每个 @deepseek-ai 包随附 src/*.ts + README，取证要从 asar 内按包读
 
@@ -100,8 +100,9 @@ M5 收尾再把 AI 入口收口（默认仍是 **off、零 key、零 token**）�
     lib/pet.js         宠物表演通道（只走 dsh-pet 的 HTTP 路由；pet id 与动画名都靠探测/读配置）
     docs/              设计文档与里程碑记录
     test/              仓库内冒烟测试（不需要 DSH 就能跑；test:live 才出网）
-    scripts/           开发工具：install-profile.mjs（装进 profile）、patch-*.mjs（历史一次性脚本）、
-                       panel-preview.mjs（面板预览/量尺寸，见 docs/20）
+    scripts/           开发工具：install-profile.mjs（装进 profile）、
+                       panel-preview.mjs（面板预览/量尺寸，见 docs/20）；
+                       legacy/ 是历史一次性改写脚本（别跑，里面的 README 有说明）
 
 零构建：不另设 src/ 目录；后续的 matching / ledger / portfolio 等模块按 ESM 直接放进 lib/，
 由 lib/index.js 汇总。

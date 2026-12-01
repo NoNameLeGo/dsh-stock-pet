@@ -8,7 +8,7 @@
 
 profile 的 `package.json` 要同时对齐三处，漏一处就是「装上了没加载」或「加载了找不到包」：
 
-1. `dependencies` 加 `"dsh-stock-pet": "link:<workspace>/dsh-stock-pet"` —— 让 profile 能解析到包
+1. `dependencies` 加 `"dsh-stock-pet": "link:<仓库路径>"` —— 让 profile 能解析到包
 2. `dsh.profile.bundles` 加 `"dsh-stock-pet"` —— 让 DSH 把本包当 bundle 组成配置树
 3. `node_modules/dsh-stock-pet` 建 junction 指向仓库 —— 免跑 pnpm 也能立刻解析
 
