@@ -1,103 +1,257 @@
 # dsh-stock-pet
 
-DSH（DeepSeekRuntime）娱乐向插件，两个功能叠在一起：
+<p align="center">
+  <b>侧栏三市场实时行情 · 让 dsh-pet 的大肥鱼模拟炒股</b><br/>
+  <sub>DSH（DeepSeekRuntime）娱乐向插件 · 零依赖 · 零构建 · 纯模拟盘</sub>
+</p>
 
-1. **侧栏实时行情** —— 自选股（美股 / A股 / 港股聚合，上限 40 只）常驻右侧窄栏；
-   另有**热门榜**（三市场成交额榜）和**搜索框**，看到想看的点「＋」就进自选
-2. **宠物炒股** —— 让 dsh-pet 里的宠物（petId 自动探测，本项目口头叫「大肥鱼」）按预设策略或
-   自然语言 AI 决策做**模拟买卖**，实时显示赚了多少亏了多少；在面板里说「查一下 Anthropic 的行情」
-   也能查（走确定性分流，**零 token、不动账本**）
-
-> 状态：**M0–M6.5 已落地**，一分钟现状见 [docs/05-handoff.md](docs/05-handoff.md)。
-> 行情（东财主 / 腾讯备 / 新浪三 + 降级链 + 三市场时段）、行情条五种落点、
-> 撮合（三档 × 三市场）/ 带 prevHash 的哈希账本 / 多币种盈亏 / 出入金 / 时间加权收益、
-> 7 个零 token 预设策略 + 8 条确定性护栏、四种 AI 决策方式（**默认不启用**）、
-> 触发层（定时 / 开收盘 / 波动）、宠物表演与止盈止损、回测快进 + 净值曲线 + K 线、
-> 热门榜与标的搜索、「说一句查行情」。
-> 离线 **15 段**冒烟测试 + 4 个真机脚本（`test/live-*.mjs`），均可重复跑。
+<p align="center">
+  <a href="https://www.npmjs.com/package/dsh-stock-pet"><img src="https://img.shields.io/npm/v/dsh-stock-pet?style=for-the-badge&label=npm&color=cb3837" alt="npm"/></a>
+  <a href="https://www.npmjs.com/package/dsh-stock-pet"><img src="https://img.shields.io/npm/dm/dsh-stock-pet?style=for-the-badge&label=downloads&color=2f9e44" alt="downloads"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4c6ef5?style=for-the-badge" alt="license"/></a>
+  <a href="#-纯娱乐零真实交易"><img src="https://img.shields.io/badge/%E6%A8%A1%E6%8B%9F%E7%9B%98-%E9%9B%B6%E7%9C%9F%E5%AE%9E%E4%BA%A4%E6%98%93-e03131?style=for-the-badge" alt="模拟盘"/></a>
+</p>
 
 > ## ⚠️ 纯娱乐插件 —— 没有任何真实交易功能
 >
 > - 不连接券商 / 交易所 / 支付渠道，不申请任何交易类 API key，**不能下真实委托**
-> - 不接入、也不代管任何真实资金与资产；初始资金和出入金都是你自己填的虚拟数字
+> - 不接入、也不代管任何真实资金与资产；本金与出入金都是你自己填的虚拟数字
 > - 这里的「买入 / 卖出 / 盈亏」只写进插件自己 `$DSH_HOME/dsh-stock-pet/` 下的 JSON 账本，
 >   改这些数字**不会牵动你一分钱**
-> - 面板、ticker 条、宠物气泡默认常驻「模拟盘 · 不构成投资建议」（设置里可关，默认开）；
->   但**包描述、README、文档里的这条定位说明不可删**
-> - 行情只用来让虚拟数字动起来，不构成任何投资建议
+> - 面板、行情条、宠物气泡默认常驻「模拟盘 · 不构成投资建议」（设置里可关）
+> - 行情只用来让虚拟数字动起来，**不构成任何投资建议**
 >
-> 这条是产品定位而不是可裁剪的功能：「顺手接个真实接口」在本项目一律否决。
-> 细节见 [docs/01 §0](docs/01-implementation-plan.md) 与 [docs/04 ADR-008](docs/04-decisions.md)。
+> 这条是产品定位而不是可裁剪的功能项：「顺手接个真实接口」在本项目一律否决。
 
-## 一句话架构
+## 目录
 
-    host 抓行情（东财主 / 腾讯备 / 新浪三）
-      -> 撮合引擎（确定性代码，LLM 不碰）
-      -> 账本（带 prevHash，可重放）
-      -> 侧栏面板 + 大肥鱼表演（零侵入调用 dsh-pet 的 /broadcast、/anim）
+<p align="center">
+  <a href="#简介">简介</a> ·
+  <a href="#特性">特性</a> ·
+  <a href="#预览">预览</a> ·
+  <a href="#安装">安装</a> ·
+  <a href="#使用">使用</a> ·
+  <a href="#兼容性与失败边界">兼容性</a> ·
+  <a href="#开发">开发</a> ·
+  <a href="#-常见问题">🙋 常见问题</a> ·
+  <a href="#-致谢">💝 致谢</a>
+</p>
 
-## 文档索引
+## 简介
 
-| 文件 | 内容 |
-|---|---|
-| **docs/05-handoff.md** | **接手须知：新会话先读这一页**（现状 / 下一步 / 未决项 / 禁忌） |
-| docs/00-discovery.md | 需求拷问全过程（三轮问答 + 逐条结论） |
-| docs/00b-conversation-log.md | 原始对话逐字记录（用户发言原文） |
-| docs/01-implementation-plan.md | **主方案**：架构、模块、数据模型、撮合规则、AI 层、UI、里程碑 |
-| docs/02-market-data-research.md | 同类方案调研 + 三市场免费行情 API 实测对比 |
-| docs/03-dsh-pet-contracts.md | dsh-pet 对外接口与 DSH 插件契约（带文件行号证据） |
-| docs/04-decisions.md | 关键决策记录（ADR）与理由 |
-| docs/06-m1-market-data.md | M1 行情：数据契约、真机实测、ADR-010~012、已知限制 |
-| docs/07-install-desktop.md | 装进 desktop profile 的步骤与验收信号 |
-| docs/08-display-modes.md | 行情条五种落点、玻璃材质、让位逻辑 |
-| docs/09-m2-design.md | **M2 契约**：账本形状、撮合规则与拒单码、组合/收益 API、路由 |
-| docs/10-m2-ledger.md | M2 落地：硬数字、ADR-013/014、已知限制 |
-| docs/11-dev-loop.md | **开发回路**：改代码 → 插件开关热重载 → 刷新页面，不用重启 DSH |
-| docs/12-m3-decision.md | **M3 决策**：intent 契约、8 条护栏与拒收码、预设策略、`/decide` 路由 |
-| docs/13-llm-decision.md | **M3.5 AI 决策方式**：四种方式、key 怎么管、额度与「只让它说」 |
-| docs/14-trigger.md | **M4 触发层**：手动 / 定时 / 开收盘 / 波动，休市不跑与防偷跑 token |
-| docs/15-m4-perform.md | **M4 表演与风控**：让大肥鱼说台词 + 点动画、止盈止损 |
-| docs/16-m4-rebalance.md | **M4 收尾（策略）**：目标仓位再平衡 / 分批止盈、卖出回笼现金 |
-| docs/17-menu-command.md | **自然语言下单**：右键菜单「说一句就下单」、AI 没开怎么回绝 |
-| docs/18-m5-backtest.md | **M5 回测**：历史日线喂同一撮合器、净值曲线、K 线缩略图 |
-| docs/19-m5-polish.md | M5 收尾：AI 入口收口、回测留档（state v1→v2）、多币种口径、密度 A–E |
-| docs/20-panel-narrow.md | **面板窄栏返工**：字号钉死、行内流式布局、顶端留白实测、`panel-preview` 工具 |
-| docs/21-hot-board.md | **热门榜**：成交额榜口径、三市场、`GET /hot`、面板「＋加入自选」 |
-| docs/22-nl-lookup.md | **「说一句」分流**：查行情 / 下单、东财 suggest、`GET /lookup` |
+给 DSH 装一块**常驻右侧窄栏的三市场行情牌**，再让 [dsh-pet](https://www.npmjs.com/package/dsh-pet)
+里的宠物（默认自动探测 petId，本项目口头叫「大肥鱼」）按**预设策略**或**自然语言 AI 决策**做模拟买卖，
+实时显示「如果让大肥鱼炒股，现在赚了多少亏了多少」。
 
-## 仓库位置
+- **行情**：美股 / A股 / 港股三市场聚合，自选上限 40 只；东财主源 → 腾讯备 → 新浪第三档 → 上次成功值兜底，
+  任一源挂了只降级、不抛异常
+- **炒股**：撮合、费用、滑点、记账全是确定性代码；**LLM 只允许产出 intent JSON**，碰不到钱
+- **两种时间轴**：实时纸面实盘 + 把历史日线喂给**同一个撮合器**的快进回测（零 token）
 
-- GitHub：**待建**（远端还没配；发布前请先过一遍仓库里的定位说明与 `docs/05-handoff.md` 的运行边界）
-- 装进 DSH：`node scripts/install-profile.mjs --apply`（建 junction，与仓库实时同源）
+## 特性
 
-> 说明：本仓库只包含插件源码与文档。**不包含任何账号数据**（模拟盘账本在
-> `$DSH_HOME/dsh-stock-pet/state.json`，本就落在仓库外），也不包含任何 API key。
+### 行情
 
-## Quick start
+- 🌏 **三市场聚合**：美股（`us:`）/ A股（`sh:` `sz:`）/ 港股（`hk:`），一套标的 ID 归一化
+- 🔁 **四级降级链**：东财 push2 → 腾讯 → 新浪 → 上次成功值；交易时段自动切 TTL（盘中 3s / 休市 60s）
+- 🕐 **三市场时段现算**（`Intl`，不引时区库）
+- 🧭 **五种落点**：输入框上方 / 界面最顶端 / 最底端 / 右侧可收起小面板 / 不显示，设置里即时切换
+- 🔍 **标的搜索**：名字或代码 → 标的 → 一键「＋加入自选」（东财 suggest，30 秒缓存）
+- 🔥 **热门榜**：三市场**成交额榜**（不是涨幅榜），发现候选直接加自选，45 秒缓存
 
-零构建：`lib/` 即产物，没有 `pnpm install` / `pnpm build` 步骤。
+### 模拟盘
 
-### 本地自测（不需要 DSH）
+- 💰 **三档撮合 × 三市场**：简单 / 半真实 / 真实感，各自的佣金、滑点、整股规则
+- 🧾 **哈希账本**：每条流水带 `prevHash` 链式校验，`GET /verify` 可自检；`state.json` 原子写 + 损坏隔离
+- 📊 **账户演进**：持仓 / 现金 / 净值 / 四段收益 / 时间加权收益（TWR）/ 可重放
+- 💵 **出入金**：随时追加或减少本金，入金不吃收益率
+- 🌐 **多币种口径**：单账户折人民币（默认）或按市场各自计价；静态汇率表可覆盖
 
-    npm test                        # 15 段离线测试，全不出网
-    npm run test:feed               # 三家 parser × 三市场 + ID 归一化 + 时段 + 降级链不空白
-    npm run test:host               # 假 ctx 跑 apply：20 条路由 / 配置归一化 / 账本 / 决策 / 回测
-    npm run test:client             # 假 window.__ModuleLoader__ 截获 bundle：槽位注册 + 面板渲染结构
-    npm run test:live               # 可选：真机打三家行情源（会出网）
-    npm run test:live:m2            # 可选：真机 M2 链路（会改账本；加 --clean 复位）
-    npm run test:live:m5            # 可选：真机 M5（历史日线 + 回测，只读）
-    npm run test:live:m6            # 可选：真机 M6/M6.5（热门榜 + 搜索 + 查行情，只读）
+### 决策
 
-### 装进 DSH（profile）
+- 🎯 **7 个零 token 预设策略**：定投 / 动量 / 均值回归 / 梭哈 / 躺平 + 卖出型的**再平衡** / **分批止盈**
+- 🛡️ **8 条确定性护栏**：仓位上限、整手、现金、涨跌停、自选范围、重复单等，**先于任何模型**执行
+- 🤖 **四种 AI 决策方式**（**默认 off，零 key 零 token**）：复用会话模型 / 选 DSH 模型分组 /
+  自定义 OpenAI 兼容接口 / 只在面板里说一句
+- ⏱️ **触发层**：手动 / 定时 / 开收盘 / 波动；休市不跑、1 分钟去重、`autoLlmAck` 防偷跑 token
+- 🛑 **止盈止损**：风控先于策略与模型，成交写进账本（`take-profit` / `stop-loss`）
+- 💬 **说一句就能下单，也能查行情**：「查一下英伟达的行情」走确定性分流，**零 token、不动账本**；
+  「买一手茅台」才进下单链路，AI 没开就明确回绝且一分账不动
 
-    node scripts/install-profile.mjs            # 只打印计划，不动任何文件
-    node scripts/install-profile.mjs --apply    # 建 junction 装进 profile（与仓库实时同源）
+### 宠物与回测
 
-装完**不用重启 DSH**：插件开关关→开就换上新代码；客户端改动再刷新页面（详见 docs/11）。
+- 🐟 **大肥鱼真的会说话**：成交就点一个庆祝动画并说台词（petId 与动画名都从 dsh-pet 自己配置里探测）
+- 🖱️ **右键菜单三项**：看看炒股 / 让它决策 / 说一句就下单
+- 📣 **定时播报**：每 5 分钟报一次账户概览（`petSummarySec`，可改可关）
+- ⏩ **回测快进**：历史日线喂同一个撮合器 → 净值曲线 + 六个指标；**零 token、不写盘**、跑完自检哈希链
+- 📈 **面板密度 A–E**：最轻的一行行情 → 决策卡 → 净值折线 → K 线缩略图 → 回测卡，自己挑
 
-验收信号：
+## 预览
 
-1. `curl http://127.0.0.1:<端口>/dsh-stock-pet/ping` 返回 `{"ok":true,"stage":"M5-polish",...}`
-2. 右侧窄栏出现「🐟 炒股」：时段 + 决策卡 + 账户 + 自选行情 + 搜索 + 热门榜 + 持仓/流水
+右侧窄栏面板（决策卡 → 模拟盘账户 → 三市场自选行情）与热门榜：
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/NoNameLeGo/dsh-stock-pet/main/assets/previews/panel.png" width="300" alt="右侧窄栏面板"/>
+  &nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/NoNameLeGo/dsh-stock-pet/main/assets/previews/hot-board.png" width="300" alt="热门榜"/>
+</p>
+
+## 安装
+
+要求：DSH **0.2.x**（本机实测 `0.2.2-rc.5`，见下方「兼容性与失败边界」），Node ≥ 22.12。
+
+### 方式一：从 npm 安装（推荐）
+
+```sh
+# Web profile
+dsh plugin --profile web add dsh-stock-pet
+
+# 其他 profile 换成对应名字
+dsh plugin --profile <profile> add dsh-stock-pet
+```
+
+**桌面版**：`dsh plugin` CLI 管不了 `desktop` profile（上游把 desktop 保留给 Electron 应用），
+要在应用内的**插件界面 → 添加插件 → 填包名** `dsh-stock-pet`；升级时先删掉，再重装一次同名插件。
+
+### 方式二：从仓库安装（源码分发）
+
+```sh
+git clone https://github.com/NoNameLeGo/dsh-stock-pet
+dsh plugin --profile web add /path/to/dsh-stock-pet
+```
+
+### 方式三：开发态（junction 同源，改代码立刻生效）
+
+```sh
+node scripts/install-profile.mjs            # 只打印计划，不动任何文件
+node scripts/install-profile.mjs --apply    # 建 junction 装进 profile
+node scripts/install-profile.mjs --rollback # 撤回
+```
+
+装完**不用重启 DSH**：在插件列表里关一次再开一次就换上新代码；改了客户端半侧再刷新页面
+（完整回路见 [docs/11-dev-loop.md](docs/11-dev-loop.md)）。
+
+### 装完验收
+
+1. `curl http://127.0.0.1:<端口>/dsh-stock-pet/ping` 返回 `{"ok":true,"stage":"0.1.0",...}`
+2. 右侧窄栏出现「🐟 炒股」：行情 / 决策卡 / 账户 / 自选 / 搜索 / 热门榜 / 持仓 / 流水
 3. 设置 → 模拟炒股：九张分组卡（自选 / 面板 / 账户 / 风控 / 决策 / 触发 / AI / 宠物回测 / 重置）
-4. 行情条落点可在设置里切（顶端 / 底端 / 右侧窄栏 / 右侧浮层 / 不显示）
+
+## 使用
+
+### 面板
+
+右侧「🐟 炒股」从上到下：三市场状态 → 决策卡（选策略 / 让它想一轮 / 说一句话）→
+模拟盘账户（本金 / 现值 / 盈亏 / 出入金）→ 三市场自选行情 → 搜索框 → 热门榜 → 持仓 → 手动下单 → 流水。
+密度在设置里从 A（只留一行行情）调到 E（多加回测卡）。
+
+### 设置
+
+设置 → **模拟炒股** 一张页里九组：自选股、面板形态与密度、账户与本金、风控（止盈止损 / 单只上限）、
+决策策略与护栏、触发方式、AI 接法、宠物与回测、重置账本。
+
+### 说一句话
+
+面板或宠物右键菜单里的输入框，两种说法：
+
+| 你说 | 走哪条路 | 花钱吗 |
+|---|---|---|
+| 「查一下 Anthropic 的行情」 | 确定性分流 → 自选命中 / 东财搜索 / 拉一次真行情 | 零 token，不动账本 |
+| 「买一手茅台」「把 NVDA 减一半」 | 模型翻译成 intent → 护栏 → 撮合 | 只有这条会烧 token，且必须 AI 已开启 |
+
+AI 没开时下单那条会**明确回绝**（回 `ai-off`），一分账不动 —— 空话不该等于「让它自己决定」。
+
+## 兼容性与失败边界
+
+### 测试矩阵
+
+| 环境 | 状态 |
+|---|---|
+| DSH 桌面版 `0.2.2-rc.5` + `desktop` profile（官方 Electron 壳） | ✅ 真机验收（行情 / 撮合账本 / 决策 / 触发 / 宠物 / 回测 / 热门榜 / 查行情） |
+| dsh-pet `0.4.9` | ✅ 动画与广播实测通过 |
+| `web` / `headless` profile | ⚠️ 未实测（代码不依赖桌面特性，但没跑过真机） |
+| 没装 dsh-pet | ✅ 自动降级：面板内自绘 🐟，不报错 |
+| 行情源全挂 / 无网 / 非交易时段 | ✅ 只降级不抛异常，回上次成功值或空态 |
+
+### 运行边界
+
+- **出网白名单**：东财 push2 / push2his、腾讯 `qt.gtimg.cn`、新浪 `hq.sinajs.cn`，
+  以及**你自己在设置里填的** LLM provider。不上报、不埋点、不做更新检查。
+- **写盘域**：只写 `$DSH_HOME/dsh-stock-pet/`（`state.json` + `config.json`）。
+- **零依赖**：`dependencies` 为空，没有 `pnpm install` 或构建步骤，`lib/` 即产物。
+- **花钱**：会自动消耗 token 的行为（定时 LLM 决策）**默认关闭**；每日上限只是兜底。
+
+### 已知限制
+
+- 20 万本金 + 单只仓位上限 30% ⇒ 单只最多 6 万，**A 股高价股一手买不动**（茅台一手约 15 万）。
+  护栏会明确回 `too-small`（告诉你要多少钱），不静默跳过；想玩就调高本金或上限
+- 只做**日线**回测，没有分钟线（请求量与耗时都翻几倍，暂不做）
+- 节假日日历不做：只判周末与交易时段，遇节假日会显示「开市但没有价」
+- 侧栏图标入口（`sidebar.panellist`）契约未取证，暂不做
+
+## 开发
+
+零构建，`lib/` 就是源码：宿主半侧 `lib/index.js`、浏览器半侧 `lib/client.js`，其余是纯函数模块。
+
+```sh
+npm test                    # 15 段离线冒烟，全不出网
+npm run test:host           # 假 ctx 跑 apply：路由 / 配置归一化 / 账本 / 决策 / 回测
+npm run test:client         # 假 window.__ModuleLoader__ 截获 bundle：槽位注册 + 面板结构
+npm run test:live           # 可选：真机打三家行情源（会出网）
+npm run test:live:m2        # 可选：真机撮合账本链路（会改账本；--clean 复位）
+npm run test:live:m5        # 可选：真机历史日线 + 回测（只读）
+npm run test:live:m6        # 可选：真机热门榜 / 搜索 / 查行情（只读）
+npm run preview -- --width 216   # 离线渲染面板：截图 + 量横向溢出（不需要 DSH）
+```
+
+目录：
+
+```
+lib/index.js      宿主半侧（cordis 插件：路由 / 触发 / 宠物通道）
+lib/client.js     浏览器半侧（面板 / 行情条 / 设置页）
+lib/feeds/        行情源（东财 / 腾讯 / 新浪 / 降级链 / 日线 / 热门榜 / 搜索）
+lib/matching.js   撮合（纯函数，确定性，LLM 碰不到）
+lib/ledger.js     哈希账本；lib/portfolio.js 账户演进 / 净值 / TWR
+lib/intent.js     intent 归一 + 8 条护栏；lib/strategies.js 7 个预设策略
+lib/llm*.js       三条模型调用路径 + 提示词 + 输出解析（只出 intent）
+lib/trigger.js    触发层；lib/risk.js 止盈止损；lib/backtest.js 回测
+lib/pet.js        宠物表演通道（只走 dsh-pet 已暴露的 HTTP 路由）
+docs/             设计文档与里程碑记录（先读 docs/05-handoff.md）
+test/             离线冒烟 + 真机脚本
+```
+
+改代码的完整回路（不用重启 DSH）、契约取证、每个里程碑的硬数字都在 `docs/` 里；
+贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)，接手须知见 [docs/05-handoff.md](docs/05-handoff.md)。
+
+## 🙋 常见问题
+
+**一直提示「金额太小 / 连一手都凑不齐」？**
+默认本金 20 万、单只仓位上限 30%，单只最多 6 万；A 股一手 100 股，高价股一手就超了。
+设置 → 模拟炒股 → 账户 / 风控 里把本金或单只上限调大即可。
+
+**行情不刷新？**
+休市时 TTL 是 60 秒（盘中 3 秒）；行情源全挂时显示上次成功值并标记「有点旧」，不会报错弹窗。
+
+**大肥鱼不说话 / 不点动画？**
+先确认 dsh-pet 装好且宠物在线（`GET /dsh-stock-pet/capabilities` 里 `renderMode` 为 `pet`）；
+没装也行，插件会在自己面板里画一条 🐟 顶上。
+
+**会不会偷偷花我的 token？**
+不会。AI 默认 off；不开 AI 时所有决策走零 token 的预设策略，查行情和回测也都是零 token。
+
+**账本在哪？怎么清空？**
+`$DSH_HOME/dsh-stock-pet/state.json`；设置页最后一组「重置账本」，或
+`POST /dsh-stock-pet/reset` 带 `{"confirm":true}`。
+
+**能不能接真实券商 / 交易所？**
+不能，也不会做 —— 见文首那条定位说明（ADR-008）。
+
+## 💝 致谢
+
+- 行情来自东方财富 / 腾讯 / 新浪的**公开免费接口**，仅供个人娱乐学习；
+- 宠物表演依赖 [dsh-pet](https://www.npmjs.com/package/dsh-pet) 暴露的 HTTP 路由，**不改它一行源码**；
+- 同类产品调研参考了 leek-fund、ai-hedge-fund 等开源项目（详见 `docs/02-market-data-research.md`）。
+
+## License
+
+[MIT](LICENSE) © 2026 The dsh-stock-pet Authors

@@ -49,6 +49,31 @@
 - **改代码不用重启 DSH**：改完关→开一次插件开关就换上新代码，刷新页面看客户端半侧，
   完整回路与证据链见 **docs/11-dev-loop.md**（这篇是新会话最该先看的操作手册）。
 
+## 发布（0.1.0）
+
+插件按 npm 包发布，包名 **`dsh-stock-pet`**（非 scoped —— 与 `cordis.patch.yml` 的 insert id 必须一致，别改成 scoped）。
+版本号 `0.1.0`：**功能完整可用**，但未经大规模用户验证，先不打 1.0.0。
+
+已就位：
+
+- `package.json`：去掉 `private`、加 `repository` / `homepage` / `bugs` / `author` / `publishConfig.access` /
+  `engines.dsh` / `dsh.compatibility`（实测 0.2.2-rc.5）；`files` 收成 lib + patch + README + CHANGELOG + LICENSE
+- `README.md` 按 dsh-catppuccin 的结构重写（定位说明置顶 / 特性 / 预览图 / 三种安装 / 测试矩阵 / 已知限制 / FAQ）；
+  预览图在 `assets/previews/`
+- `CHANGELOG.md`（Keep a Changelog 中文）、`CONTRIBUTING.md`（含维护者发布步骤）
+- `STAGE` 常量改成跟版本走：`M5-polish` → `0.1.0`（`test/live-m2.mjs` 的 `KNOWN_STAGES` 同步）
+- 公开范围：`docs/00b-conversation-log.md`（用户逐字对话原文）已移出仓库到本地 `scratch/private/`
+  —— 但**它还在早先的提交里**，若要彻底不入史，首次推 GitHub 前需要重写历史（`git filter-repo`）
+
+还差（都要用户动手或点头）：
+
+- `npm login`（本机 `npm whoami` 还是 401 —— 发布凭据在用户手上，代发不了）
+- 建 GitHub 仓库 `NoNameLeGo/dsh-stock-pet` 并配 origin（`package.json` 里的 URL 按这个写的）
+- 首次 `git push` + `npm publish`（`push` / 发布均需用户授权）
+- 可选：插件图标 `icon.png`（清单里还没 `icon` 字段；商城/README 头图都更好看）
+
+验证命令：`npm test`（15 段离线）→ `npm pack --dry-run`（看清单）→ `npm publish --dry-run`（看权限/名字）。
+
 ## 下一步具体做什么（M5 之后，按性价比排）
 
 > 分层已经完整：**规则**（`strategies.js`）/ **模型**（`llm-decision.js`）→ **护栏**（`intent.js`）
@@ -88,7 +113,10 @@
 
 ## 未决项
 
-- [ ] 仓库 remote 未配置（等 GitHub 地址）
+- [ ] 仓库 remote 未配置（等 GitHub 地址）→ 发布前必须做，见上节「发布（0.1.0）」
+- [ ] `docs/00b-conversation-log.md` 已移出仓库（本地 scratch/private/），但仍在历史提交里；
+      要彻底清掉得在首推前重写历史 —— 等用户决定
+- [ ] npm 发布凭据：本机未 `npm login`，`npm publish` 前由用户登录一次
 - [x] ~~装进 profile 验收~~ 2026-11-29 装进 desktop 完成（scripts/install-profile.mjs --apply）。
       宿主侧 6 条路由已在真实实例上验过（见 docs/07 §三「已实测」）：`/ping` `stage=M1-market`、
       `/snapshot` 6 只全有价、`/session` 三市场 weekend、`/capabilities` pet 在线，config.json 已落盘
