@@ -62,8 +62,9 @@
   预览图在 `assets/previews/`
 - `CHANGELOG.md`（Keep a Changelog 中文）、`CONTRIBUTING.md`（含维护者发布步骤）
 - `STAGE` 常量改成跟版本走：`M5-polish` → `0.1.0`（`test/live-m2.mjs` 的 `KNOWN_STAGES` 同步）
-- 公开范围：`docs/00b-conversation-log.md`（用户逐字对话原文）已移出仓库到本地 `scratch/private/`
-  —— 但**它还在早先的提交里**，若要彻底不入史，首次推 GitHub 前需要重写历史（`git filter-repo`）
+- 公开范围：`docs/00b-conversation-log.md`（用户逐字对话原文）**已从工作区与全部历史提交中删除**
+  （手工重写历史：65 个提交逐个重建 tree，剔除该路径后重挂父链，reflog 过期 + `gc --prune=now`；
+  `git grep` 全历史无残留、本地副本与备份包也一并删了）。以后别再往仓库里放逐字对话原文
 
 还差（都要用户动手或点头）：
 
@@ -114,8 +115,8 @@
 ## 未决项
 
 - [ ] 仓库 remote 未配置（等 GitHub 地址）→ 发布前必须做，见上节「发布（0.1.0）」
-- [ ] `docs/00b-conversation-log.md` 已移出仓库（本地 scratch/private/），但仍在历史提交里；
-      要彻底清掉得在首推前重写历史 —— 等用户决定
+- [x] ~~`docs/00b-conversation-log.md` 会不会被公开~~ → 2026-12-02 已从**工作区 + 全部历史提交**中清除
+      （含本地副本与旧历史备份包），首推即干净；后续新文件别再放对话原文
 - [ ] npm 发布凭据：本机未 `npm login`，`npm publish` 前由用户登录一次
 - [x] ~~装进 profile 验收~~ 2026-11-29 装进 desktop 完成（scripts/install-profile.mjs --apply）。
       宿主侧 6 条路由已在真实实例上验过（见 docs/07 §三「已实测」）：`/ping` `stage=M1-market`、
