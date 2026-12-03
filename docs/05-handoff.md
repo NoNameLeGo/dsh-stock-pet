@@ -66,12 +66,19 @@
   （手工重写历史：65 个提交逐个重建 tree，剔除该路径后重挂父链，reflog 过期 + `gc --prune=now`；
   `git grep` 全历史无残留、本地副本与备份包也一并删了）。以后别再往仓库里放逐字对话原文
 
-还差（都要用户动手或点头）：
+已完成（2026-12-03）：
 
-- `npm login`（本机 `npm whoami` 还是 401 —— 发布凭据在用户手上，代发不了）
-- 建 GitHub 仓库 `NoNameLeGo/dsh-stock-pet` 并配 origin（`package.json` 里的 URL 按这个写的）
-- 首次 `git push` + `npm publish`（`push` / 发布均需用户授权）
-- 可选：插件图标 `icon.png`（清单里还没 `icon` 字段；商城/README 头图都更好看）
+- ~~`npm login`~~ → 已登录（`npm whoami` = `nonamelego`）
+- ~~建 GitHub 仓库~~ → https://github.com/NoNameLeGo/dsh-stock-pet（public，`origin` 已配）
+- ~~首次 `git push`~~ → `main` 已推到远端
+- ~~插件图标~~ → `assets/icon.png`（384×384 透明底，146 KB；清单已有 `icon` 字段，`files` 也带上了）
+- ~~许可证~~ → **GPL-3.0-or-later**（ADR-015；LICENSE 换 GPL 全文，package.json / README / CONTRIBUTING / CHANGELOG 同步）
+- ~~README 头图~~ → `assets/previews/meme-closeup.png`（透明底 1280×720，梗图「老实写代码，很枯燥吧」）
+
+只差最后一步：
+
+- **`npm publish`** —— `npm publish --dry-run` 已通过（37 文件 / 约 330 kB / tag `latest` / public），等维护者一句「发」
+- 发布后记得：打 `v0.1.0` tag 推远端；把 CHANGELOG 的 `[Unreleased]` 落到已发布版本号
 
 验证命令：`npm test`（15 段离线）→ `npm pack --dry-run`（看清单）→ `npm publish --dry-run`（看权限/名字）。
 
