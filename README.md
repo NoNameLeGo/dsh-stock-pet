@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/dsh-stock-pet"><img src="https://img.shields.io/npm/v/dsh-stock-pet?style=for-the-badge&label=npm&color=cb3837" alt="npm"/></a>
-  <a href="https://www.npmjs.com/package/dsh-stock-pet"><img src="https://img.shields.io/npm/dm/dsh-stock-pet?style=for-the-badge&label=downloads&color=2f9e44" alt="downloads"/></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-4c6ef5?style=for-the-badge" alt="license"/></a>
-  <a href="#-纯娱乐零真实交易"><img src="https://img.shields.io/badge/%E6%A8%A1%E6%8B%9F%E7%9B%98-%E9%9B%B6%E7%9C%9F%E5%AE%9E%E4%BA%A4%E6%98%93-e03131?style=for-the-badge" alt="模拟盘"/></a>
+  <a href="https://www.npmjs.com/package/dsh-stock-pet"><img src="https://img.shields.io/npm/v/dsh-stock-pet?colorA=363a4f&colorB=a6da95&style=for-the-badge" alt="npm"/></a>
+  <a href="https://www.npmjs.com/package/dsh-stock-pet"><img src="https://img.shields.io/npm/dm/dsh-stock-pet?colorA=363a4f&colorB=f5a97f&style=for-the-badge" alt="downloads"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-4c6ef5?colorA=363a4f&style=for-the-badge" alt="license"/></a>
+  <a href="#-纯娱乐零真实交易"><img src="https://img.shields.io/badge/%E6%A8%A1%E6%8B%9F%E7%9B%98-%E9%9B%B6%E7%9C%9F%E5%AE%9E%E4%BA%A4%E6%98%93-e03131?colorA=363a4f&style=for-the-badge" alt="模拟盘"/></a>
 </p>
 
 > ## ⚠️ 纯娱乐插件 —— 没有任何真实交易功能
