@@ -10,6 +10,12 @@
 
 ## [Unreleased]
 
+### 变更
+
+- **许可证由 MIT 改为 `GPL-3.0-or-later`**（在首个发布版本之前调整；已发布的版本不受影响）
+- 插件图标换成蓝鲸女仆形象：`assets/icon.png`，384×384 透明底（对齐 dsh-pet 的 `icon` 契约，≤256 KiB）
+- README 加一张梗图头图：`assets/previews/meme-closeup.png`（透明底）
+
 ## [0.1.0] - 2026-12-02
 
 首个公开发布版本：M0–M6.5 全部落地，离线 15 段冒烟 + 4 个真机脚本全绿。

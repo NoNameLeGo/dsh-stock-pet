@@ -28,7 +28,7 @@
     "CHANGELOG.md",
     "LICENSE"
   ],
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "author": "NoNameLeGo",
   "repository": {
     "type": "git",

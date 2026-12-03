@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/dsh-stock-pet"><img src="https://img.shields.io/npm/v/dsh-stock-pet?style=for-the-badge&label=npm&color=cb3837" alt="npm"/></a>
   <a href="https://www.npmjs.com/package/dsh-stock-pet"><img src="https://img.shields.io/npm/dm/dsh-stock-pet?style=for-the-badge&label=downloads&color=2f9e44" alt="downloads"/></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4c6ef5?style=for-the-badge" alt="license"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-4c6ef5?style=for-the-badge" alt="license"/></a>
   <a href="#-纯娱乐零真实交易"><img src="https://img.shields.io/badge/%E6%A8%A1%E6%8B%9F%E7%9B%98-%E9%9B%B6%E7%9C%9F%E5%AE%9E%E4%BA%A4%E6%98%93-e03131?style=for-the-badge" alt="模拟盘"/></a>
 </p>
 
@@ -22,6 +22,10 @@
 > - 行情只用来让虚拟数字动起来，**不构成任何投资建议**
 >
 > 这条是产品定位而不是可裁剪的功能项：「顺手接个真实接口」在本项目一律否决。
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/NoNameLeGo/dsh-stock-pet/main/assets/previews/meme-closeup.png" width="760" alt="大肥鱼：老实写代码，很枯燥吧？"/>
+</p>
 
 ## 目录
 
@@ -254,4 +258,13 @@ test/             离线冒烟 + 真机脚本
 
 ## License
 
-[MIT](LICENSE) © 2026 The dsh-stock-pet Authors
+[GPL-3.0-or-later](LICENSE) © 2026 The dsh-stock-pet Authors
+
+本项目以 **GNU 通用公共许可证第 3 版（或更新版本）** 发布。简单说：
+
+- **自己用 / 改着玩**：没有任何义务，改完不用给谁看
+- **分发**（发 npm 包、放 GitHub、塞进别的发行版）：必须继续开源，附上 LICENSE 并保留版权声明
+- **商业使用**：允许；但基于本项目的衍生作品不能转成闭源
+- 免责：软件按「现状」提供，不附带任何担保 —— 何况它本来就是个模拟盘
+
+完整条款以 [LICENSE](LICENSE) 全文为准。
