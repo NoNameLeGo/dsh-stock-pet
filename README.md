@@ -1,6 +1,10 @@
 # dsh-stock-pet
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/NoNameLeGo/dsh-stock-pet/main/assets/previews/meme-closeup.png" width="760" alt="大肥鱼：老实写代码，很枯燥吧？"/>
+</p>
+
+<p align="center">
   <b>侧栏三市场实时行情 · 让 dsh-pet 的大肥鱼模拟炒股</b><br/>
   <sub>DSH（DeepSeekRuntime）娱乐向插件 · 零依赖 · 零构建 · 纯模拟盘</sub>
 </p>
@@ -22,10 +26,6 @@
 > - 行情只用来让虚拟数字动起来，**不构成任何投资建议**
 >
 > 这条是产品定位而不是可裁剪的功能项：「顺手接个真实接口」在本项目一律否决。
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/NoNameLeGo/dsh-stock-pet/main/assets/previews/meme-closeup.png" width="760" alt="大肥鱼：老实写代码，很枯燥吧？"/>
-</p>
 
 ## 目录
 
