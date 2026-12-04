@@ -66,21 +66,25 @@
   （手工重写历史：65 个提交逐个重建 tree，剔除该路径后重挂父链，reflog 过期 + `gc --prune=now`；
   `git grep` 全历史无残留、本地副本与备份包也一并删了）。以后别再往仓库里放逐字对话原文
 
-已完成（2026-12-03）：
+**已发布（2026-12-04）**：
 
-- ~~`npm login`~~ → 已登录（`npm whoami` = `nonamelego`）
-- ~~建 GitHub 仓库~~ → https://github.com/NoNameLeGo/dsh-stock-pet（public，`origin` 已配）
-- ~~首次 `git push`~~ → `main` 已推到远端
-- ~~插件图标~~ → `assets/icon.png`（384×384 透明底，146 KB；清单已有 `icon` 字段，`files` 也带上了）
-- ~~许可证~~ → **GPL-3.0-or-later**（ADR-015；LICENSE 换 GPL 全文，package.json / README / CONTRIBUTING / CHANGELOG 同步）
-- ~~README 头图~~ → `assets/previews/meme-closeup.png`（透明底 1280×720，梗图「老实写代码，很枯燥吧」）
+- 仓库：https://github.com/NoNameLeGo/dsh-stock-pet（public；`main`；tag `v0.1.0`）
+- npm：**`dsh-stock-pet@0.1.0`** 已上架，dist-tag `latest`，public access（37 文件 / 362 kB）
+  - 发布要过 2FA：`npm publish` 会打印一条 `https://www.npmjs.com/auth/cli/...` 链接，浏览器授权后自动继续；
+    包随后进入「处理中」，几十秒到几分钟才在 registry 真正可见
+  - ⚠️ registry 上还留着一个早期占位版本 `0.0.0-stage`（`latest` 已指向 `0.1.0`，不影响安装）；
+    要清掉：`npm unpublish dsh-stock-pet@0.0.0-stage`（72 小时内可删）
+- 插件图标：`assets/icon.png`（384×384、浅色圆角底、178 KB）
+- 许可证：**GPL-3.0-or-later**（ADR-015）
+- README 头图：`assets/previews/meme-closeup.png`（透明底 1280×720）
 
-只差最后一步：
+后续发版清单：
 
-- **`npm publish`** —— `npm publish --dry-run` 已通过（37 文件 / 约 330 kB / tag `latest` / public），等维护者一句「发」
-- 发布后记得：打 `v0.1.0` tag 推远端；把 CHANGELOG 的 `[Unreleased]` 落到已发布版本号
+1. 三处版本号同步：`package.json` `version`、`lib/index.js` 的 `STAGE`、`test/live-m2.mjs` 的 `KNOWN_STAGES`
+2. `npm test` → `npm version patch|minor` → `npm publish` → `git push --follow-tags`
+3. 预发布走 `npm publish --tag beta`；CHANGELOG 把变更写进新版本段
 
-验证命令：`npm test`（15 段离线）→ `npm pack --dry-run`（看清单）→ `npm publish --dry-run`（看权限/名字）。
+验证命令：`npm test`（15 段离线）→ `npm pack --dry-run`（看清单）→ `npm view dsh-stock-pet version`（看线上）。
 
 ## 下一步具体做什么（M5 之后，按性价比排）
 
