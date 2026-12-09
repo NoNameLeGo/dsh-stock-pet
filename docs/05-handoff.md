@@ -72,8 +72,9 @@
 - npm：**`dsh-stock-pet@0.1.0`** 已上架，dist-tag `latest`，public access（37 文件 / 362 kB）
   - 发布要过 2FA：`npm publish` 会打印一条 `https://www.npmjs.com/auth/cli/...` 链接，浏览器授权后自动继续；
     包随后进入「处理中」，几十秒到几分钟才在 registry 真正可见
-  - ⚠️ registry 上还留着一个早期占位版本 `0.0.0-stage`（`latest` 已指向 `0.1.0`，不影响安装）；
-    要清掉：`npm unpublish dsh-stock-pet@0.0.0-stage`（72 小时内可删）
+  - 早期占位版 `0.0.0-stage` 已下架（2026-12-09 复核：`npm view dsh-stock-pet versions` 只剩 `0.1.0`）
+  - 下载量（2026-12-09 查 npm downloads API）：上线 4 天共 339 次 —— 发布当天 291，之后 21 / 7 / 16 / 4；
+    首日尖峰像 registry 与镜像抓取，暂无真实用户增长信号
 - 插件图标：`assets/icon.png`（384×384、浅色圆角底、178 KB）
 - 许可证：**GPL-3.0-or-later**（ADR-015）
 - README 头图：`assets/previews/meme-closeup.png`（透明底 1280×720）
@@ -125,10 +126,12 @@
 
 ## 未决项
 
-- [ ] 仓库 remote 未配置（等 GitHub 地址）→ 发布前必须做，见上节「发布（0.1.0）」
+- [x] ~~仓库 remote 未配置（等 GitHub 地址）~~ → 2026-12-04 已配 `origin`
+      （github.com/NoNameLeGo/dsh-stock-pet，public），首推即干净、无历史残留
 - [x] ~~`docs/00b-conversation-log.md` 会不会被公开~~ → 2026-12-02 已从**工作区 + 全部历史提交**中清除
       （含本地副本与旧历史备份包），首推即干净；后续新文件别再放对话原文
-- [ ] npm 发布凭据：本机未 `npm login`，`npm publish` 前由用户登录一次
+- [x] ~~npm 发布凭据：本机未 `npm login`~~ → 2026-12-04 走 `npm publish` 打印的 2FA 链接授权，
+      发布成功；线上只挂 `0.1.0`，早期占位版 `0.0.0-stage` 已下架（`npm view` 回 404）
 - [x] ~~装进 profile 验收~~ 2026-11-29 装进 desktop 完成（scripts/install-profile.mjs --apply）。
       宿主侧 6 条路由已在真实实例上验过（见 docs/07 §三「已实测」）：`/ping` `stage=M1-market`、
       `/snapshot` 6 只全有价、`/session` 三市场 weekend、`/capabilities` pet 在线，config.json 已落盘
@@ -173,7 +176,7 @@
 6. 装 desktop profile 不擅自来：**自己判断时机、主动把选项摆出来**（装 / 只留 scratch 先玩 / 暂不装，
    各附影响与回滚方式），用户点选后才动手。
 7. Git 提交由模型自行判断时机 —— **觉得该交就交，不必逐次请示**；
-   `push` / 对外发布仍需用户授权（本仓库暂无 remote）。
+   `push` / 对外发布仍需用户授权（remote 已配：github.com/NoNameLeGo/dsh-stock-pet）。
 
 ## 运行边界（出网 / 依赖 / 磁盘 / 花钱 / 提交）
 
