@@ -35,11 +35,13 @@ function makeRes() {
 }
 
 /** 最小 req 替身：可选地吐一段请求体（模拟 POST）。 */
-function makeReq(method, url, body) {
+function makeReq(method, url, body, headers) {
 	const handlers = {}
 	const req = {
 		method,
 		url,
+		// 只有「来源闸门」用例会传：真 HTTP 请求一定带 host 头，离线假 req 默认不带
+		headers,
 		on(event, callback) {
 			;(handlers[event] ??= []).push(callback)
 			return req
@@ -83,6 +85,7 @@ function makeCtx(services = {}) {
 	assert.equal(routes[0].kind, "prefix", "路由类型应为 prefix")
 	assert.equal(routes[0].path, "/dsh-stock-pet", "路由前缀不对")
 	assert.equal(typeof routes[0].handler, "function", "handler 应为函数")
+	assert.equal(routes[0].auth, "required", "路由要显式声明宿主准入策略（docs/23）")
 	assert.equal(disposers.length, 4, "路由 / 触发层 / 宠物播报 / 宠物菜单 都要挂到 ctx.effect 上")
 	const handler = routes[0].handler
 	// 测试可以直接打一拍触发层，不用真等 30 秒
@@ -159,6 +162,21 @@ const originalFetch = globalThis.fetch
 	assert.equal(ping.stage, STAGE)
 	assert.equal(ping.disclaimer, "纯娱乐模拟盘 · 无真实交易功能", "探测响应必须带纯娱乐定位")
 	assert.deepEqual(ping.feed.sources, ["eastmoney", "tencent", "sina"], "自检要能看到降级链顺序")
+
+	// 1b) 来源闸门（docs/23）：跨源写请求与 DNS rebinding 必须被拒
+	const crossRes = makeRes()
+	await handler(makeReq("POST", "/dsh-stock-pet/config", JSON.stringify({ quoteRefreshSec: 10 }), { host: "127.0.0.1:11951", origin: "https://evil.example" }), crossRes)
+	assert.equal(crossRes.out.status, 403, "跨源写请求必须 403")
+	assert.equal(JSON.parse(crossRes.out.body).error, "origin-mismatch")
+
+	const rebindRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/ping", undefined, { host: "evil.example:11951", origin: "http://evil.example:11951" }), rebindRes)
+	assert.equal(rebindRes.out.status, 403, "DNS rebinding 必须 403")
+	assert.equal(JSON.parse(rebindRes.out.body).error, "host-not-allowed")
+
+	const sameRes = makeRes()
+	await handler(makeReq("GET", "/dsh-stock-pet/ping", undefined, { host: "127.0.0.1:11951", "sec-fetch-site": "same-origin" }), sameRes)
+	assert.equal(sameRes.out.status, 200, "同源请求必须照常放行")
 
 	// 2) query string 不影响匹配
 	const queryRes = makeRes()

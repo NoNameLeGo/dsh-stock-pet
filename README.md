@@ -184,6 +184,10 @@ AI 没开时下单那条会**明确回绝**（回 `ai-off`），一分账不动 
 - **写盘域**：只写 `$DSH_HOME/dsh-stock-pet/`（`state.json` + `config.json`）。
 - **零依赖**：`dependencies` 为空，没有 `pnpm install` 或构建步骤，`lib/` 即产物。
 - **花钱**：会自动消耗 token 的行为（定时 LLM 决策）**默认关闭**；每日上限只是兜底。
+- **路由只认同源**：`/dsh-stock-pet/*` 全部要求同源请求 —— 注册时声明宿主准入 `auth: "required"`
+  （DSH 0.2.3+ 由宿主执行，更早的宿主没有这道检查），handler 最前面再走一道 Host / Origin 栅栏
+  （`lib/guard.js`），挡住 DNS rebinding 与任意网页的跨源调用。反向代理 / hosts 别名场景用
+  `DSH_STOCK_PET_TRUSTED_HOSTS=dsh.internal:11951` 放行。详见 [docs/23](docs/23-security-request-guard.md)
 
 ### 已知限制
 

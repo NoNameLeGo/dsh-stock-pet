@@ -36,6 +36,10 @@ DSH（DeepSeekRuntime）娱乐向插件：侧栏三市场（美股 / A股 / 港�
 6. 网络失败只降级、不抛异常，绝不因为行情挂了拖垮会话。
 7. **运行边界**：出网只打三家行情源 + 用户自选的 LLM provider；不加 npm 依赖、不写用户其他目录、
    不自动烧 token（细则见下节）。
+8. **HTTP 路由必须有来源闸门**（docs/23）：`/dsh-stock-pet/*` 里全是读写接口。
+   注册时显式写 `auth: "required"`（DSH 0.2.3+ 由宿主准入执行），handler 最前面再过
+   `lib/guard.js` 的 Host / Origin / Sec-Fetch-Site 栅栏 —— 0.2.2 及更早的宿主没有任何路由准入，
+   闸门是唯一一层。改路由时不许把这道闸门绕开。
 
 ## 运行边界（出网 / 依赖 / 磁盘 / 花钱）
 
@@ -52,6 +56,7 @@ DSH（DeepSeekRuntime）娱乐向插件：侧栏三市场（美股 / A股 / 港�
 
     lib/index.js       宿主半侧入口（cordis 插件：name / inject / apply；零构建，直接是产物）
     lib/client.js      浏览器半侧（window.__ModuleLoader__.load 包一层）
+    lib/guard.js       请求闸门：Host / Origin / Sec-Fetch-Site（纯函数，docs/23）
     lib/capabilities.js 宠物通道探测（ADR-009 兜底开关）
     lib/symbols.js     标的 ID 归一化 + 三源代码/交易所映射
     lib/session.js     三市场交易时段（Intl 现算，不引 tz 库）
@@ -103,6 +108,7 @@ DSH（DeepSeekRuntime）娱乐向插件：侧栏三市场（美股 / A股 / 港�
 - [x] M5 回测 + 净值曲线 + K 线；M5 收尾（state v2、密度 A–E、AI 入口收口）（docs/18、docs/19）
 - [x] M6 热门榜（docs/21）、M6.5 标的搜索与「说一句查行情」（docs/22）
 - [x] 发布准备 0.1.0：npm 元数据 / CHANGELOG / README / 公开范围清理（见下节）
+- [x] 安全收口 0.1.1：路由准入声明 + 请求闸门（docs/23；awesome-dsh-plugin#22049 审查意见）
 
 ## 发布与版本
 
@@ -110,7 +116,7 @@ DSH（DeepSeekRuntime）娱乐向插件：侧栏三市场（美股 / A股 / 港�
 - **npm 包名**：`dsh-stock-pet`（非 scoped，与 `cordis.patch.yml` 的 insert id 一致，别改）
 - **发布流程**：`npm test` 全绿 → `npm pack --dry-run` 确认只含 lib / patch / README / CHANGELOG / LICENSE →
   `npm publish` → 在 `CHANGELOG.md` 落版本号 → `package.json` 同步版本与 `dsh.compatibility`
-- **`lib/index.js` 的 `STAGE` 常量**：随发布版本走（现行 `0.1.0`），`/ping` 会回给前端；
+- **`lib/index.js` 的 `STAGE` 常量**：随发布版本走（现行 `0.1.1`），`/ping` 会回给前端；
   改版本时一起改，`test/live-m2.mjs` 的 `KNOWN_STAGES` 也要跟着加
 - **变更记录**：Keep a Changelog 中文格式，一类改动一条；破坏性变更必须写明
 

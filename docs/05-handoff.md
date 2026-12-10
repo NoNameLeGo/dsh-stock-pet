@@ -87,6 +87,24 @@
 
 验证命令：`npm test`（15 段离线）→ `npm pack --dry-run`（看清单）→ `npm view dsh-stock-pet version`（看线上）。
 
+## 安全收口（0.1.1，2026-12-10）
+
+起因：**awesome-dsh-plugin#22049 合入后**，列表维护者在 `7b44b90bd9` 给条目补了一句告示 ——
+「其 HTTP 路由未做 DSH 权限校验，浏览器中打开的任意网页都可能直接调用」。
+
+- **核实**（真机 + 上游源码）：宿主 0.2.2-rc.5 的 `packages/host/webserver` 里根本没有 `auth` 概念，
+  第三方插件注册的路由裸奔 —— 实测 `GET /dsh-stock-pet/ping` 200、伪造 `Host: evil.example` 也 200，
+  而宿主自己的 `/` 与 `/api/` 是 401。`dsh-v0.2.3-alpha` 起路由类型才有 `auth?: WebAuthenticationRule`
+  （默认 `required`，拒绝回 401/403/503，放行才把 Peer 传给 handler）。
+- **修法**（docs/23）：注册时显式 `auth: "required"`（0.2.3+ 由宿主执行）+ 新增 `lib/guard.js`
+  （Host 白名单挡 rebinding / Origin 必须等于 Host 挡跨源写请求 / `Sec-Fetch-Site: cross-site` 挡无 Origin 的 GET），
+  handler 最前面过闸门，闸门自己抛异常按**拒绝**处理。
+- **不抬 `engines.dsh`**：闸门让老宿主也安全；抬到 `>=0.2.3` 会让 0.2.2 稳定版用户装不上（维护者给的是「或」）。
+- **验证**：离线第 15 段 `test/guard-smoke.mjs`（12 组）+ `test/host-smoke.mjs` 三方向路由级用例；
+  真机 curl 三条命令写在 docs/23 §三。
+- **待办**：① 重载插件后跑真机 curl（插件开关关→开，客户端刷新页面）；
+  ② `npm publish` 0.1.1（要维护者授权）；③ 给 awesome-dsh-plugin 提 PR 删掉条目里那两句告示。
+
 ## 下一步具体做什么（M5 之后，按性价比排）
 
 > 分层已经完整：**规则**（`strategies.js`）/ **模型**（`llm-decision.js`）→ **护栏**（`intent.js`）
